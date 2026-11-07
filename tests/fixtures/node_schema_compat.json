@@ -2027,6 +2027,11 @@
         "optional": false
       },
       {
+        "name": "sam_model",
+        "type": "COMBO",
+        "optional": true
+      },
+      {
         "name": "confidence",
         "type": "FLOAT",
         "optional": false

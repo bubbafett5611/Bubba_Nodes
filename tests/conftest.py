@@ -75,6 +75,7 @@ def _install_runtime_mocks():
     folder_paths.get_full_path_or_raise = (
         lambda kind, name: str(Path(name)) if Path(name).is_file() else (_ for _ in ()).throw(FileNotFoundError(name))
     )
+    folder_paths.models_dir = str(Path.cwd() / "models")  # type: ignore[attr-defined]
     folder_paths.get_input_directory = lambda: str(Path.cwd())
     folder_paths.get_output_directory = lambda: str(Path.cwd())
     folder_paths.get_temp_directory = lambda: str(Path.cwd())

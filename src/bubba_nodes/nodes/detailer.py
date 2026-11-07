@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import re
 import time
 from collections import Counter
@@ -27,6 +28,7 @@ from ..utils.detailer_masks import (
 from ..utils.detailer_models import detector_dropdown_values, load_detector
 from ..utils.detailer_types import DetailerDetection
 from ..utils.prompting import encode_conditioning
+from ..utils.sam_models import NO_SAM, load_sam_predictor, sam_dropdown_values, segment_boxes
 from ..utils.progress import ProgressReporter
 
 
@@ -59,6 +61,13 @@ class BubbaDetailer(IO.ComfyNode):
             IO.Combo.Input("scheduler", options=scheduler_names()),
             f("denoise", default=0.45, min=0, max=1, step=0.01),
             IO.Combo.Input("detector_model_name", options=detector_dropdown_values()),
+            IO.Combo.Input(
+                "sam_model",
+                options=sam_dropdown_values(),
+                default=NO_SAM,
+                optional=True,
+                tooltip="Tightens each detection with SAM, prompted by its box. Needs a Meta sam_vit_*.pth checkpoint in the sams folder.",
+            ),
             f("confidence", default=0.3, min=0.01, max=1, step=0.01),
             i("mask_dilation", default=4, min=-64, max=128),
             i("mask_blur", default=4, min=0, max=64),
@@ -121,6 +130,7 @@ class BubbaDetailer(IO.ComfyNode):
         inpaint_model=False,
         use_mask=False,
         label_denoise="",
+        sam_model=NO_SAM,
     ):
         source_pipe = BubbaPipe.coerce(pipe)
         resolved_image = resolve_pipe_value(image, source_pipe.image, "image")
@@ -134,6 +144,7 @@ class BubbaDetailer(IO.ComfyNode):
         else:
             mode, detector_path, detector = load_detector(detector_model_name)
         denoise_by_label = cls._parse_label_denoise(label_denoise)
+        sam_predictor = load_sam_predictor(sam_model) if sam_model != NO_SAM and not use_mask else None
         resolved_positive, resolved_negative = cls._resolve_conditioning(
             positive if positive is not None else source_pipe.positive,
             negative if negative is not None else source_pipe.negative,
@@ -162,7 +173,10 @@ class BubbaDetailer(IO.ComfyNode):
             processed_for_sample = 0
             union_mask = torch.zeros((working.shape[1], working.shape[2]), dtype=working.dtype, device=working.device)
 
-            for detection_index, detection in enumerate(detections[: int(max_detections)]):
+            selected = detections[: int(max_detections)]
+            if sam_predictor is not None and selected:
+                selected = cls._refine_with_sam(sam_predictor, working, selected)
+            for detection_index, detection in enumerate(selected):
                 processed = cls._process_detection(
                     working,
                     detection,
@@ -199,11 +213,14 @@ class BubbaDetailer(IO.ComfyNode):
             output_images.append(working)
             output_masks.append(union_mask.unsqueeze(0))
 
+        sam_predictor = None
         result_image = torch.cat(output_images, dim=0)
         result_mask = torch.cat(output_masks, dim=0)
         elapsed = time.perf_counter() - start_time
         updated_metadata = BubbaMetadata.coerce(metadata if metadata is not None else source_pipe.metadata)
         info = cls._format_info(detector_model_name, mode, total_matched, total_processed, elapsed, label_counter, fallback_count)
+        if sam_model != NO_SAM and not use_mask:
+            info += f"\nSAM: {sam_model}"
         updated_pipe = source_pipe.updated(
             image=result_image,
             mask=result_mask,
@@ -257,13 +274,26 @@ class BubbaDetailer(IO.ComfyNode):
             )
         ]
 
+    @staticmethod
+    def _bgr_pixels(image: torch.Tensor) -> np.ndarray:
+        # Ultralytics reads numpy arrays as OpenCV BGR.
+        image_np = np.clip(image[0].detach().cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
+        return np.ascontiguousarray(image_np[..., 2::-1])
+
+    @classmethod
+    def _refine_with_sam(cls, predictor, image: torch.Tensor, detections: list[DetailerDetection]) -> list[DetailerDetection]:
+        masks = segment_boxes(predictor, cls._bgr_pixels(image), [detection.bbox_xyxy for detection in detections])
+        refined = []
+        for detection, mask in zip(detections, masks):
+            area = int(mask.sum().item()) if mask is not None else 0
+            refined.append(dataclasses.replace(detection, mask=mask, area=area) if area > 0 else detection)
+        return refined
+
     @classmethod
     def _detect_sample(cls, detector, image: torch.Tensor, mode: str, confidence: float, include_labels: str, exclude_labels: str):
         height, width = image.shape[1], image.shape[2]
-        image_np = np.clip(image[0].detach().cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
-        # Ultralytics reads numpy arrays as OpenCV BGR. Retina masks are returned at the
-        # source resolution instead of the letterboxed inference size.
-        image_bgr = np.ascontiguousarray(image_np[..., 2::-1])
+        image_bgr = cls._bgr_pixels(image)
+        # Retina masks are returned at the source resolution instead of the letterboxed inference size.
         results = detector(image_bgr, conf=float(confidence), verbose=False, retina_masks=True)
         result = results[0] if isinstance(results, (list, tuple)) else results
         include = parse_label_filter(include_labels)

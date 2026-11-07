@@ -61,6 +61,10 @@ def get_full_path(folder_name: str, filename: str) -> Path | None:
     return Path(resolved) if resolved else None
 
 
+def get_models_directory() -> Path:
+    return Path(_folder_paths().models_dir)
+
+
 def get_folder_paths(folder_name: str) -> list[Path]:
     try:
         return [Path(path) for path in _folder_paths().get_folder_paths(folder_name)]
