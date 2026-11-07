@@ -82,18 +82,6 @@ def load_merged_checkpoint_objects(state_dict: dict[str, Any], metadata: dict[st
     return model, clip, vae
 
 
-def is_mergeable_tensor(left: Any, right: Any) -> bool:
-    import torch
-
-    return (
-        isinstance(left, torch.Tensor)
-        and isinstance(right, torch.Tensor)
-        and left.shape == right.shape
-        and left.is_floating_point()
-        and right.is_floating_point()
-    )
-
-
 def blend_tensors(left: Any, right: Any, ratio: float) -> Any:
     import torch
 
@@ -115,32 +103,87 @@ def diff_add_tensors(base: Any, add: Any, subtract: Any, strength: float) -> Any
     return merged.to(dtype=output_dtype).contiguous()
 
 
-def binary_merge_state_dict(sd_a: dict[str, Any], sd_b: dict[str, Any], ratio: float) -> tuple[dict[str, Any], dict[str, int]]:
-    merged: dict[str, Any] = {}
-    stats = {
-        "source_a_keys": len(sd_a),
-        "source_b_keys": len(sd_b),
-        "merged_tensors": 0,
-        "carried_a_keys": 0,
-        "shape_mismatch_keys": 0,
-        "b_only_keys": 0,
+def validate_merge_metadata(*metadata):
+    """Reject configuration differences that cannot be inferred from tensor shapes."""
+    keys = {
+        key for item in metadata for key in item if any(token in key.lower() for token in ("config", "architecture", "attention", "quant"))
     }
+    for key in keys:
+        if "quant" in key.lower():
+            raise ValueError(f"Quantized checkpoint merging is unsupported ({key}); use floating-point source checkpoints.")
+        values = []
+        for item in metadata:
+            value = item.get(key)
+            if isinstance(value, str):
+                try:
+                    value = json.loads(value)
+                except ValueError:
+                    pass
+            values.append(value)
+        if any(value != values[0] for value in values[1:]):
+            raise ValueError(f"Checkpoint architecture or attention configuration differs: {key}")
 
-    for key, value_a in sd_a.items():
-        if key not in sd_b:
-            merged[key] = value_a
-            stats["carried_a_keys"] += 1
-            continue
-        value_b = sd_b[key]
-        if is_mergeable_tensor(value_a, value_b):
-            merged[key] = blend_tensors(value_a, value_b, ratio)
-            stats["merged_tensors"] += 1
-            continue
-        merged[key] = value_a
-        stats["shape_mismatch_keys"] += 1
 
-    stats["b_only_keys"] = len(set(sd_b) - set(sd_a))
-    return merged, stats
+def validate_merge_inputs(*states):
+    """Only matching ordinary floating-point layouts are safe to interpolate."""
+    import torch
+
+    reference = states[0]
+    for state in states:
+        if set(state) != set(reference):
+            raise ValueError("Checkpoint key sets differ; merging different model layouts is unsupported.")
+        for key, value in state.items():
+            lowered = key.lower()
+            if any(
+                token in lowered
+                for token in (
+                    "comfy_quant",
+                    "quantization",
+                    "quant_state",
+                    "qweight",
+                    "qzeros",
+                    "weight_scale",
+                    "input_scale",
+                    "scale_weight",
+                    "scale_input",
+                    "comfy_attention",
+                    "packed",
+                )
+            ):
+                raise ValueError(f"Unsupported quantized/configured merge tensor: {key}")
+            if not isinstance(value, torch.Tensor) or not isinstance(reference[key], torch.Tensor):
+                raise ValueError(f"Unsupported non-tensor checkpoint entry: {key}")
+            if value.shape != reference[key].shape:
+                raise ValueError(f"Checkpoint tensor shapes differ: {key}")
+            if key == "model_ema.num_updates" and value.numel() == 1:
+                # Training counter, not a model weight; fp16 exports can store nonfinite values.
+                if value.dtype != reference[key].dtype or not torch.equal(
+                    value.cpu().reshape(-1).view(torch.uint8), reference[key].cpu().reshape(-1).view(torch.uint8)
+                ):
+                    raise ValueError("Checkpoint EMA training counters differ; cannot preserve them unchanged.")
+                continue
+            if value.dtype not in (torch.float16, torch.bfloat16, torch.float32, torch.float64):
+                if not key.endswith("position_ids") or not torch.equal(value.cpu(), reference[key].cpu()):
+                    raise ValueError(f"Unsupported packed or differing non-floating tensor: {key}")
+            elif not torch.isfinite(value).all():
+                raise ValueError(f"Nonfinite checkpoint tensor: {key}")
+
+
+def _is_blended(key: str, value: Any) -> bool:
+    # Validation guarantees identical keys and shapes; the EMA counter and the integer
+    # tensors validation allows (equal position_ids) are copied from A unchanged.
+    return key != "model_ema.num_updates" and value.is_floating_point()
+
+
+def _merge_stats(merged: dict[str, Any], sd_a: dict[str, Any]) -> dict[str, int]:
+    blended = sum(1 for key, value in sd_a.items() if _is_blended(key, value))
+    return {"merged_tensors": blended, "copied_tensors": len(merged) - blended}
+
+
+def binary_merge_state_dict(sd_a: dict[str, Any], sd_b: dict[str, Any], ratio: float) -> tuple[dict[str, Any], dict[str, int]]:
+    validate_merge_inputs(sd_a, sd_b)
+    merged = {key: blend_tensors(value_a, sd_b[key], ratio) if _is_blended(key, value_a) else value_a for key, value_a in sd_a.items()}
+    return merged, _merge_stats(merged, sd_a)
 
 
 def triple_merge_state_dict(
@@ -149,30 +192,12 @@ def triple_merge_state_dict(
     sd_c: dict[str, Any],
     strength: float,
 ) -> tuple[dict[str, Any], dict[str, int]]:
-    merged: dict[str, Any] = {}
-    stats = {
-        "source_a_keys": len(sd_a),
-        "source_b_keys": len(sd_b),
-        "source_c_keys": len(sd_c),
-        "merged_tensors": 0,
-        "carried_a_keys": 0,
-        "shape_mismatch_keys": 0,
+    validate_merge_inputs(sd_a, sd_b, sd_c)
+    merged = {
+        key: diff_add_tensors(value_a, sd_b[key], sd_c[key], strength) if _is_blended(key, value_a) else value_a
+        for key, value_a in sd_a.items()
     }
-
-    for key, value_a in sd_a.items():
-        value_b = sd_b.get(key)
-        value_c = sd_c.get(key)
-        if is_mergeable_tensor(value_a, value_b) and is_mergeable_tensor(value_a, value_c):
-            merged[key] = diff_add_tensors(value_a, value_b, value_c, strength)
-            stats["merged_tensors"] += 1
-            continue
-        merged[key] = value_a
-        if key in sd_b or key in sd_c:
-            stats["shape_mismatch_keys"] += 1
-        else:
-            stats["carried_a_keys"] += 1
-
-    return merged, stats
+    return merged, _merge_stats(merged, sd_a)
 
 
 def recipe_metadata(recipe: dict[str, Any]) -> dict[str, str]:
@@ -201,6 +226,8 @@ def checkpoint_fingerprint(ckpt_name: str) -> dict[str, Any]:
 
 
 def save_checkpoint_merge(state_dict: dict[str, Any], filename_prefix: str, metadata: dict[str, str], overwrite: bool) -> tuple[Path, str]:
+    validate_merge_inputs(state_dict)
+    validate_merge_metadata(metadata)
     if not state_dict:
         raise ValueError("Refusing to save an empty checkpoint merge payload. Re-run the merge node with the updated Bubba Nodes code.")
 

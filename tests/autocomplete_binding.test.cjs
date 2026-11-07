@@ -1,0 +1,45 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+test('prompt autocomplete binds canvas and remounted Nodes 2.0 textareas without duplicates', () => {
+    const attached = [];
+    const listeners = [];
+    let element;
+    const node = { comfyClass: 'BubbaSimplePromptBuilder', widgets: [{ name: 'positive', label: 'Positive prompt' }] };
+    const ComfyWidgets = { STRING() { return { widget: { inputEl: element } }; } };
+    const app = { canvas: { graph: { getNodeById: () => node } } };
+    const context = vm.createContext({ document: { addEventListener(_type, fn) { listeners.push(fn); } } });
+    const source = fs.readFileSync(path.join(__dirname, '../web/comfyui/autocomplete/widget_binding.js'), 'utf8');
+    vm.runInContext(source.replace('export function', 'function'), context);
+    const options = { app, ComfyWidgets, attach(...args) { attached.push(args); } };
+    context.installPromptWidgetBindings(options);
+    context.installPromptWidgetBindings(options);
+    assert.equal(listeners.length, 1);
+    const container = { getAttribute: () => '1', querySelectorAll: () => [element] };
+    const makeElement = () => ({ tagName: 'TEXTAREA', dataset: {}, labels: [{ textContent: 'Positive prompt' }],
+        closest: () => container, getAttribute: () => null });
+    element = makeElement();
+    ComfyWidgets.STRING(node, 'positive', ['STRING', { multiline: true, 'bubba.autocomplete': { group: 'tags' } }]);
+    assert.equal(attached.length, 1);
+    assert.equal(attached[0][1], 'tags');
+    listeners[0]({ target: element });
+    assert.equal(attached.length, 1);
+    element = makeElement();
+    listeners[0]({ target: element });
+    assert.equal(attached.length, 2);
+    assert.equal(attached[1][0], element);
+    element = makeElement();
+    element.readOnly = true;
+    listeners[0]({ target: element });
+    assert.equal(attached.length, 2);
+    element = makeElement();
+    ComfyWidgets.STRING(node, 'positive', ['STRING', { multiline: true, 'bubba.autocomplete': false }]);
+    listeners[0]({ target: element });
+    assert.equal(attached.length, 2);
+    const foreign = { comfyClass: 'OtherPrompt' };
+    ComfyWidgets.STRING(foreign, 'positive', ['STRING', { multiline: true }]);
+    assert.equal(attached.length, 2);
+});

@@ -238,6 +238,75 @@ function makeHeadingCollapsible({
 	});
 }
 
+function openWidgetMenu(node, app, widget, buildMenu, onClose, trigger) {
+	document.querySelectorAll(".bubba-widget-menu").forEach((menu) => menu.dispatchEvent(new Event("bubba-close")));
+	const values = typeof widget.options?.values === "function" ? widget.options.values() : widget.options?.values;
+	if (!Array.isArray(values)) return;
+	const menu = document.createElement("div");
+	menu.className = "bubba-widget-menu";
+	menu.setAttribute("role", "dialog");
+	menu.setAttribute("aria-label", widget.label || widget.name);
+	Object.assign(menu.style, { position: "fixed", zIndex: "10000", color: "white", minWidth: "320px", maxWidth: "90vw" });
+	const events = new AbortController();
+	const close = () => { events.abort(); menu.remove(); onClose?.(); trigger.focus?.(); };
+	menu.addEventListener("bubba-close", close, { signal: events.signal });
+	const search = document.createElement("input");
+	search.className = "comfy-context-menu-filter";
+	search.placeholder = "Search";
+	search.setAttribute("aria-label", "Search");
+	menu.append(search);
+	const entries = document.createElement("div");
+	menu.append(entries);
+	for (const value of values) {
+		const entry = document.createElement("div");
+		entry.className = "litemenu-entry";
+		entry.dataset.value = String(value);
+		entry.textContent = String(value);
+		entry.setAttribute("role", "option");
+		entry.addEventListener("click", (event) => {
+			if (typeof widget.setValue === "function") widget.setValue(value, { e: event, node, canvas: app.canvas });
+			else { widget.value = value; widget.callback?.(value, app.canvas, node, undefined, event); }
+			node.setDirtyCanvas?.(true, true);
+			close();
+		});
+		entries.append(entry);
+	}
+	document.body.append(menu);
+	buildMenu(menu, node, widget);
+	const rect = trigger.getBoundingClientRect();
+	menu.style.left = `${Math.max(0, Math.min(rect.left, window.innerWidth - menu.offsetWidth))}px`;
+	menu.style.top = `${Math.max(0, Math.min(rect.bottom, window.innerHeight - menu.offsetHeight))}px`;
+	search.addEventListener("input", () => {
+		const query = search.value.toLowerCase();
+		for (const entry of entries.querySelectorAll("[data-value]")) {
+			entry.style.display = entry.dataset.value.toLowerCase().includes(query) ? "" : "none";
+		}
+		for (const folder of entries.querySelectorAll(".bubba-ckpt-folder-contents, .bubba-lora-folder-contents")) {
+			if (query) folder.style.display = "block";
+		}
+	});
+	document.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); }, { signal: events.signal });
+	document.addEventListener("pointerdown", (event) => { if (!menu.contains(event.target)) close(); }, { signal: events.signal });
+	search.focus();
+}
+
+// Nodes 2.0 uses DOM combos instead of LiteGraph context menus. Keep the same
+// selection interaction and existing menu builders without touching Vue state.
+function resolveDomCombo(target, app, isTargetNode, isTargetWidget) {
+	const anchor = target?.closest?.('[data-capture-wheel="true"]');
+	const trigger = target?.closest?.('[role="combobox"]') || anchor?.querySelector('[role="combobox"]');
+	if (!trigger || trigger.disabled) return null;
+	const nodeElement = trigger.closest('[data-node-id]');
+	if (!nodeElement) return null;
+	const graph = app.canvas?.graph || app.graph;
+	const id = nodeElement.getAttribute('data-node-id');
+	const node = graph?.getNodeById(id);
+	if (!isTargetNode(node)) return null;
+	const label = trigger.getAttribute('aria-label');
+	const widget = node.widgets?.find(item => (item.label || item.name) === label && isTargetWidget(node, item));
+	return widget ? { node, widget, trigger } : null;
+}
+
 function installLiteMenuObserver({
 	app,
 	isTargetNode,
@@ -252,6 +321,18 @@ function installLiteMenuObserver({
 			return;
 		}
 		installed = true;
+		const handleCombo = (event) => {
+			if (event.type === "pointerdown" && event.button !== 0) return;
+			if (event.type === "keydown" && !["Enter", " ", "ArrowDown"].includes(event.key)) return;
+			const match = resolveDomCombo(event.target, app, isTargetNode, isTargetWidget);
+			if (!match) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (event.type === "pointerdown") return;
+			openWidgetMenu(match.node, app, match.widget,
+				(menu, node, widget) => onMenuOpen(menu, node, widget), onMenuClose, match.trigger);
+		};
+		for (const type of ["pointerdown", "click", "keydown"]) document.addEventListener(type, handleCombo, true);
 
 		const observer = new MutationObserver((mutations) => {
 			const node = app.canvas.current_node;
@@ -291,6 +372,7 @@ function installLiteMenuObserver({
 }
 
 export {
+	resolveDomCombo,
 	basenameWithoutExtension,
 	CIVITAI_DOMAIN_KEEP,
 	CIVITAI_DOMAIN_KEY,

@@ -113,7 +113,7 @@ def test_node_captures_while_disabled_and_updates_pipe(monkeypatch):
         enabled=False,
         webhook_profile="default",
         include_embed=False,
-        images=images,
+        image=images,
         metadata=metadata,
     )
 
@@ -135,7 +135,7 @@ def test_node_auto_send_failure_is_non_fatal(monkeypatch):
     node_class = BubbaDiscordWebhook.PREPARE_CLASS_CLONE({"hidden_inputs": {IO.Hidden.unique_id: "18"}})
     result = node_class.execute(
         enabled=True,
-        images=torch.zeros((1, 4, 4, 3), dtype=torch.float32),
+        image=torch.zeros((1, 4, 4, 3), dtype=torch.float32),
     )
 
     assert result.ui["discord_status"] == ["error"]
@@ -145,9 +145,21 @@ def test_node_auto_send_failure_is_non_fatal(monkeypatch):
 def test_node_socket_and_output_order():
     schema = BubbaDiscordWebhook.GET_SCHEMA()
 
-    assert [item.id for item in schema.inputs if item.optional] == ["pipe", "images", "metadata"]
+    assert [item.id for item in schema.inputs if item.optional] == ["pipe", "image", "metadata"]
     assert [output.io_type for output in BubbaDiscordWebhook.GET_SCHEMA().outputs] == ["BUBBA_PIPE", "BUBBA_METADATA", "STRING"]
     assert tuple(item.id for item in BubbaDiscordWebhook.GET_SCHEMA().outputs) == ("pipe", "metadata", "info")
     assert BubbaDiscordWebhook.GET_SCHEMA().is_output_node is True
     assert BubbaDiscordWebhook.GET_SCHEMA().display_name == "Bubba Discord Webhook"
     assert IO.Hidden.unique_id in BubbaDiscordWebhook.GET_SCHEMA().hidden
+
+
+def test_subgraph_staging_id_round_trips(discord_paths, tmp_path):
+    _profiles_path, staging_root = discord_paths
+    source = tmp_path / "source.png"
+    source.write_bytes(b"png")
+
+    target = discord_server.replace_staged_payload("12:5", [source], {"webhook_profile": "default"})
+
+    assert target == staging_root / "12.5"
+    assert discord_server.staged_status("12:5")["image_count"] == 1
+    assert discord_server.clear_staged_payload("12:5") is True

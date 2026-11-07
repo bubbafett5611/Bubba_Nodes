@@ -1,21 +1,109 @@
 # Bubba Nodes
 
+## Current runtime contract
+
+This modernization targets **ComfyUI v0.42.1 or newer**. Historical workflows are
+not supported: recreate affected graphs using the current sockets and widgets.
+Existing Bubba PNG metadata and legacy saved-data fields remain supported.
+Use the matching ComfyUI environment (PyTorch 2.7+ and PyAV 17+); do not replace
+its CUDA build with a separate CPU installation for this pack. Python 3.12 is
+the tested CI runtime. Follow core's dependency requirements when updating.
+The native Image Compare widget requires **Settings → Modern Node Design (Nodes 2.0)**.
+Model, LoRA, and latent-size selectors open Bubba's custom menus directly from
+the selector, including favorites and previews, in either renderer. No separate
+Browse buttons are added. Nodes 2.0 selector events use the same menu builders
+as the original canvas menus.
+
+**Bubba Image Color Space** explicitly converts between core-advertised color
+spaces. Save Image defaults to PNG8 and also offers PNG16, EXR half/full float,
+and still AVIF. Select the input color space and compatible bit depth explicitly.
+EXR preserves extended scene-linear values; PNG/AVIF inputs must be within [0,1].
+AVIF is lossy and the installed core encoder does not support alpha: use PNG or
+EXR for RGBA. Load returns RGB and the core inverted-alpha MASK convention.
+Non-PNG Bubba metadata uses a same-basename `.bubba.json` sidecar; embedded Bubba
+metadata takes precedence. Global ComfyUI metadata suppression applies to both.
+Keep sidecars beside their images when moving or renaming saved artifacts.
+The PNG16 precision path also preserves animated PNG frames.
+
+Overlays, watermarking, comparison sheets, and pixel-art processing are SDR-only.
+They reject nonfinite/out-of-range pixels; explicitly convert HDR to sRGB first.
+Checkpoint merging/saving accepts compatible ordinary floating-point layouts,
+not packed/quantized checkpoints or mismatched architecture/configuration data.
+Loading support alone does not establish that a checkpoint can safely be merged.
+
+See [implementation evidence](docs/modernization_implementation_evidence.md) for
+executed tests and outstanding acceptance checks; the migration is not yet fully verified.
+
+### Pixel Art
+
+Four Pillow/NumPy-based nodes are available under **Bubba Nodes/Image/Pixel Art**:
+
+- **Bubba Pixel Art Cleanup** samples a grid using `pixel_size` and optional X/Y offsets.
+  `Auto` estimates a regular grid from the first image and uses it for the whole batch;
+  uncertain detection falls back to pixel size 1. Manual mode is the reliable choice
+  for irregular generated art. Optional color reduction uses one palette for the batch.
+  `output_scale` enlarges the result by an integer factor with nearest-neighbor sampling.
+- **Bubba Palette Extract** extracts up to 256 shared colors from reference images,
+  excluding fully transparent pixels. Connect its `palette` output to Palette Apply.
+  Its `swatches` image shows the palette; its pipe retains the original image.
+- **Bubba Palette Apply** maps images to the connected palette with no dithering,
+  Floyd-Steinberg, or Bayer 4x4 dithering. Strength 1 uses only palette RGB colors;
+  lower strengths blend with the original. Alpha is preserved.
+- **Bubba Dither Pattern** defaults to **Palette dithering**, extracting 16 colors
+  from the batch and applying Pillow Floyd-Steinberg error diffusion. Connect a
+  `palette` from Palette Extract to use reference colors instead. `colors` only
+  controls extraction when no palette is connected. Select `Ordered` to use
+  Bayer, 45-degree clustered halftone, checkerboard, or a custom MASK pattern.
+  Ordered strength adapts to palette spacing. `amount=1` gives full dithering;
+  smaller nonzero amounts reduce dithering while retaining palette colors.
+  **Pattern texture** adds a subtle pattern without reducing colors (try Bayer,
+  size 8, amount 0.25). **Uniform levels** retains the stylized per-channel effect,
+  with `levels` controlling the number of steps. `grayscale` applies in all modes.
+  Zero amount bypasses processing. Pattern size/scale/custom masks only apply to
+  Ordered and the two pattern-based modes, not Floyd-Steinberg. Custom masks tile
+  across the image; supply one mask or one per image. Alpha and the pipe's existing
+  mask are preserved when still applicable. Recreate historical graphs using
+  the current schema; old widget serialization is not a supported contract.
+
+Example: sampler pipe -> Pixel Art Cleanup -> Palette Apply -> Save Image or Immich Upload.
+Use a separate reference image with Palette Extract to supply Palette Apply's palette.
+Explicit image inputs override pipe images. Processing preserves generation metadata,
+clears stale latents, and clears masks when dimensions change. Grid sampling rounds
+dimensions up to whole cells and clamps border samples; non-divisible dimensions can
+slightly change aspect ratio. Save as PNG to retain exact colors and transparency.
+
+### Immich Upload
+
+Configure **Bubba: Immich Connection** in ComfyUI settings with your Immich server URL
+and an API key with `asset.upload` permission. Credentials are saved in
+`user/bubba_nodes/immich/settings.json` on the ComfyUI server, outside workflows.
+
+Add **Bubba Immich Upload** and connect an image batch or a pipe. Run the workflow
+once to capture images, then click **Upload Latest Now**, or enable `auto_upload`
+to upload when the node executes. **Clear Captured Images** removes the local
+capture. PNG uploads include Bubba metadata. Failed uploads retain the capture;
+retrying skips images already uploaded from that capture to the same destination.
+
 Custom ComfyUI nodes for prompt authoring, checkpoint/LoRA loading, pipe-based generation workflows, metadata-aware overlays, upscaling, and save/load helpers.
 
 ## What Is Included
 
-This extension targets ComfyUI v0.27.0+ and registers nodes through the public `comfy_api.latest` V3 extension API.
-It registers 37 nodes:
+This extension targets ComfyUI v0.42.1+ and registers nodes through the public `comfy_api.latest` V3 extension API.
+It registers 61 nodes:
 
 - Bubba Pipe In
 - Bubba Pipe Out
+- Bubba Pipe Switch
 - Bubba Seed Control
 - Bubba Sampler Controls
+- Bubba Sampler Preset
 - Bubba Filename Builder
 - Bubba Empty Latent (Preset Sizes)
-- Bubba Load Image (With Metadata)
 - Bubba Checkpoint Loader
 - Bubba Combo Loader
+- Bubba Diffusion Model Loader
+- Bubba Diffusion Combo Loader
+- Bubba Diffusion Model Compare Loader
 - Bubba Model Compare Loader
 - Bubba Model Components Override
 - Bubba Checkpoint Merge
@@ -26,24 +114,44 @@ It registers 37 nodes:
 - Bubba Merge Preview Prompt Runner
 - Bubba LoRA Loader
 - Bubba LoRA Stack
+- Bubba Pipe Text Encode
 - Bubba Conditioning Multiply
+- Bubba Conditioning Ops
+- Bubba VAE Encode
 - Bubba KSampler
+- Bubba Hires Fix
+- Bubba VAE Decode
 - Bubba Detailer
-- Bubba Simple Prompt Builder
 - Bubba Character Prompt Builder
+- Bubba Simple Prompt Builder
+- Bubba Prompt Preset
 - Bubba Prompt Randomizer
 - Bubba Prompt Cleaner
 - Bubba Prompt Inspector
+- Bubba Metadata Edit
 - Bubba Metadata Debug
 - Bubba View Text
+- Bubba Image Resize
+- Bubba Image Batch Select
+- Bubba Mask Ops
 - Bubba Upscaler (ESRGAN)
 - Bubba Tiled KSampler Upscaler (Seam Fix)
 - Bubba Image Compare
+- Bubba Image Color Space
+- Bubba Pixel Art Cleanup
+- Bubba Palette Extract
+- Bubba Palette Apply
+- Bubba Dither Pattern
 - Bubba Model Compare Sheet
+- Bubba XY Sweep
+- Bubba Load Image (With Metadata)
+- Bubba Load Image Folder
+- Bubba Save Image
+- Bubba Save Model Preview
+- Bubba Discord Webhook
+- Bubba Immich Upload
 - Bubba Add Text Overlay (Metadata)
 - Bubba Watermark Overlay
-- Bubba Save Image
-- Bubba Discord Webhook
 
 ## Features
 
@@ -65,6 +173,17 @@ It registers 37 nodes:
 - Run KSampler, measure sampling time, update pipe metadata, and optionally decode an image into the pipe when a VAE is available.
 - Upscale with ESRGAN/spandrel models, or refine every overlapping tile through an actual checkpoint model and KSampler before feather-blended seam fixing.
 - Compare two image batches in the frontend with an A/B splitter.
+- **Bubba Hires Fix** upscales the pipe latent (`scale_by`, latent `upscale_method`), runs a second sampling pass with its own seed/steps/CFG/sampler/scheduler/denoise (default 0.5), and decodes when a VAE is available. Place it between Bubba KSampler and Bubba Detailer/Upscaler. Metadata records the second-pass settings and accumulates sampler time.
+- **Bubba Pipe Switch** passes pipe A or pipe B (`use_b`); only the chosen branch is evaluated.
+- **Bubba Pipe Text Encode** re-encodes the pipe prompts with the pipe CLIP (optional clip skip); non-empty text overrides the pipe prompt.
+- **Bubba Conditioning Ops** combines, concats, zeroes out, or sets the area of the positive or negative conditioning.
+- **Bubba Image Resize / Mask Ops / Image Batch Select** are pipe-aware image utilities (scale/stretch/crop/pad, grow/shrink/blur/invert/threshold, batch slicing).
+- **Bubba Load Image Folder** loads one image per run from an input subfolder (wrapping index). **Bubba Load Image** now also reads A1111 `parameters` text and ComfyUI `prompt` graphs when no Bubba metadata is present.
+- **Bubba Prompt Preset** and **Bubba Sampler Preset** save/load named presets in `user/bubba_nodes/`; Sampler Preset can also read settings from image metadata. Extra Prompt Inspector conflict pairs go in `prompt_conflicts.json` there as `{"pairs": [["a", "b"]]}`.
+- **Bubba KSampler** gained `start_step`/`end_step`, `add_noise`, `return_leftover_noise` (refiner handoff), and `use_mask` inpainting. **Bubba Detailer** gained `use_mask` and per-label `label_denoise`. **Bubba Watermark** gained text, rotation, and tiling. **Bubba XY Sweep** gained `lora_strength` and `positive_suffix` axes. **Bubba Metadata Edit** gained `clear_generation`.
+- **Bubba Metadata Edit** overrides `notes`, `save_prefix`, `seed`, `model_name`, `vae_name`, and `clip_name`, and can clear the LoRA list. Empty text fields and a seed of -1 leave existing values unchanged; `notes_mode` replaces, appends to, or clears the notes.
+- **Bubba VAE Encode** and **Bubba VAE Decode** move between the pipe's image and latent. Encode resolves `image`, `mask`, and `vae` from sockets or the pipe, attaches the mask as the latent noise mask for inpainting, and enables img2img (Load Image -> Encode -> KSampler with denoise < 1). A non-zero `tile_size` uses tiled encode/decode for large images.
+- **Bubba XY Sweep** samples every X/Y combination of seed, steps, CFG, denoise, sampler, or scheduler (comma-separated values, up to 64 images) and returns a labeled grid plus the individual images in `cells`. The grid settings are recorded in the metadata `notes`.
 - Load four checkpoints into independent comparison pipes, optionally replace CLIP/VAE components per branch, then compose generated images into a labeled horizontal, vertical, or 2x2 comparison sheet.
 - Add text overlays from metadata fields.
 - Add watermark overlays with anchor, scale, opacity, offsets, and optional mask support.
@@ -103,6 +222,7 @@ If you use a dedicated ComfyUI venv/conda env, run that command from inside the 
 ### Optional Detailer Dependency
 
 Bubba Detailer uses Ultralytics detector models from `models/ultralytics/bbox` or `models/ultralytics/segm`.
+Ultralytics `.pt` files are Python pickles and can run code when loaded, so only place detector models from sources you trust in these folders.
 If the Detailer node reports that `ultralytics` is missing, install it into the same Python environment that runs ComfyUI:
 
 ```bash
@@ -136,9 +256,9 @@ Then restart ComfyUI.
 
 ## Tiled KSampler Upscaling
 
-`Bubba Tiled KSampler Upscaler (Seam Fix)` follows an Ultimate SD Upscale-style redraw pipeline. It resolves the decoded image, checkpoint model, VAE, and positive/negative conditioning from the pipe or explicit overrides; pixel-upscales the complete image; then sequentially VAE-encodes, samples, decodes, and softly composites contextual tiles. A pipe latent is decoded only when no image is available. Optional boundary passes redraw narrow seam regions with their own denoise, blur, and padding settings. The final image and its re-encoded latent are written back to the pipe.
+`Bubba Tiled KSampler Upscaler (Seam Fix)` follows an Ultimate SD Upscale-style redraw pipeline. It resolves the decoded image, checkpoint model, VAE, and positive/negative conditioning from the pipe or explicit overrides; pixel-upscales the complete image; then sequentially VAE-encodes, samples, decodes, and softly composites contextual tiles. A connected `image` or `latent` overrides the pipe; a latent is decoded only when no image is used. Optional boundary passes have their own denoise, blur, and padding settings: `band_pass` redraws `seam_fix_width` bands over each seam, while `half_tile` redraws tile-sized regions offset by half a tile (ignoring `seam_fix_width`), and `half_tile_plus_intersections` also redraws each tile corner. The final image and its re-encoded latent are written back to the pipe.
 
-For a 512px-native model, good starting values are 512x512 tiles, 32px context (`overlap`), 8px mask blur, and 0.15-0.25 redraw denoise. Start with seam fixing disabled; if boundaries remain visible, try `half_tile` with 0.1-0.2 seam denoise, 64px seam width, 8px blur, and 32px padding. The same seed is deliberately reused for each tile to avoid discontinuous tile-specific noise patterns.
+For a 512px-native model, good starting values are 512x512 tiles, 32px context (`overlap`), 8px mask blur, and 0.15-0.25 redraw denoise. Start with seam fixing disabled; if boundaries remain visible, try `band_pass` with 0.1-0.2 seam denoise, 64px seam width, 8px blur, and 32px padding. The same seed is deliberately reused for each tile to avoid discontinuous tile-specific noise patterns.
 
 ## Discord Webhook
 

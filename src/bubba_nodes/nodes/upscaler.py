@@ -42,12 +42,12 @@ class BubbaUpscaler(IO.ComfyNode):
             category="Bubba Nodes/Image",
             description="Upscales an image with an ESRGAN/spandrel model and optional resize.",
             inputs=[
-                IO.Combo.Input("upscale_model_name", options=get_filename_list("upscale_models")),
-                IO.Float.Input("scale_by", default=1.0, min=0.1, max=16.0, step=0.05),
-                IO.Combo.Input("resize_method", options=_UPSCALE_METHODS),
                 pipe.Input("pipe", optional=True),
                 IO.Image.Input("image", optional=True),
                 metadata.Input("metadata", optional=True),
+                IO.Combo.Input("upscale_model_name", options=get_filename_list("upscale_models")),
+                IO.Float.Input("scale_by", default=1.0, min=0.1, max=16.0, step=0.05),
+                IO.Combo.Input("resize_method", options=_UPSCALE_METHODS),
             ],
             outputs=[pipe.Output("pipe"), IO.Image.Output("image"), metadata.Output("metadata")],
         )

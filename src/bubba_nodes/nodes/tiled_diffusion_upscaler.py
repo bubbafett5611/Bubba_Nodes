@@ -15,7 +15,7 @@ from ..models.pipe import resolve_pipe_value
 from ..utils.progress import ProgressReporter
 
 
-_PIXEL_RESIZE_METHODS = ["lanczos", "bicubic", "bilinear", "nearest-exact", "area", "bislerp"]
+_PIXEL_RESIZE_METHODS = ["lanczos", "bicubic", "bilinear", "nearest-exact", "area"]
 _REDRAW_MODES = ["linear", "chess"]
 _SEAM_FIX_MODES = ["none", "band_pass", "half_tile", "half_tile_plus_intersections"]
 _LANCZOS_ONLY = "Lanczos (no upscale model)"
@@ -30,10 +30,8 @@ def _resize_image_exact(image, width, height, method):
 def _initial_pixel_upscale(image, scale_by, resize_method, upscale_model_name):
     target_width = max(8, round(image.shape[2] * scale_by / 8) * 8)
     target_height = max(8, round(image.shape[1] * scale_by / 8) * 8)
-    # Older saved workflows used bislerp here when this node upscaled latents.
-    # It is not a sensible RGB resize method, so migrate it safely at runtime.
-    if resize_method == "bislerp":
-        resize_method = "bicubic"
+    if resize_method not in _PIXEL_RESIZE_METHODS:
+        raise ValueError("Unsupported pixel resize method.")
     if upscale_model_name and upscale_model_name != _LANCZOS_ONLY:
         upscale_model = load_upscale_model(upscale_model_name)
         image = upscale_with_model(upscale_model, image)
@@ -151,17 +149,22 @@ def _grid_regions(width, height, tile_width, tile_height, mode):
 
 
 def _seam_regions(width, height, tile_width, tile_height, seam_width, mode):
-    if mode == "none" or seam_width <= 0:
+    if mode == "none" or (mode == "band_pass" and seam_width <= 0):
         return []
 
-    half_width = max(1, seam_width // 2)
+    # band_pass redraws narrow bands of seam_width; half_tile modes redraw tile-sized
+    # regions offset by half a tile so each seam lies at the center of a pass.
+    if mode == "band_pass":
+        half_x = half_y = max(1, seam_width // 2)
+    else:
+        half_x, half_y = max(1, tile_width // 2), max(1, tile_height // 2)
     vertical = [
-        (max(0, x - half_width), y, min(width, x + half_width), min(height, y + tile_height))
+        (max(0, x - half_x), y, min(width, x + half_x), min(height, y + tile_height))
         for x in range(tile_width, width, tile_width)
         for y in range(0, height, tile_height)
     ]
     horizontal = [
-        (x, max(0, y - half_width), min(width, x + tile_width), min(height, y + half_width))
+        (x, max(0, y - half_y), min(width, x + tile_width), min(height, y + half_y))
         for y in range(tile_height, height, tile_height)
         for x in range(0, width, tile_width)
     ]
@@ -169,7 +172,7 @@ def _seam_regions(width, height, tile_width, tile_height, seam_width, mode):
         return vertical + horizontal
 
     intersections = [
-        (max(0, x - half_width), max(0, y - half_width), min(width, x + half_width), min(height, y + half_width))
+        (max(0, x - half_x), max(0, y - half_y), min(width, x + half_x), min(height, y + half_y))
         for y in range(tile_height, height, tile_height)
         for x in range(tile_width, width, tile_width)
     ]
@@ -259,15 +262,24 @@ class BubbaTiledDiffusionUpscaler(IO.ComfyNode):
         i, f = IO.Int.Input, IO.Float.Input
         pipe, metadata = IO.Custom("BUBBA_PIPE"), IO.Custom("BUBBA_METADATA")
         inputs = [
+            pipe.Input("pipe", optional=True),
+            IO.Image.Input("image", optional=True),
+            IO.Latent.Input("latent", optional=True),
+            metadata.Input("metadata", optional=True),
+            IO.Model.Input("model", optional=True),
+            IO.Vae.Input("vae", optional=True),
+            IO.Conditioning.Input("positive", optional=True),
+            IO.Conditioning.Input("negative", optional=True),
             i("seed", default=0, min=0, max=_MAX_SEED, control_after_generate=True),
             i("steps", default=20, min=1, max=10000),
             f("cfg", default=6.0, min=0, max=100, step=0.1, round=0.01),
             IO.Combo.Input("sampler_name", options=sampler_names()),
             IO.Combo.Input("scheduler", options=scheduler_names()),
             f("denoise", default=0.2, min=0, max=1, step=0.01),
+            f("scale_by", default=2, min=1, max=8, step=0.05),
+            IO.Combo.Input("upscale_model_name", options=upscale_models),
             i("tile_width", default=512, min=128, max=4096, step=64),
             i("tile_height", default=512, min=128, max=4096, step=64),
-            f("scale_by", default=2, min=1, max=8, step=0.05),
             i("overlap", default=32, min=0, max=1024, step=8),
             IO.Combo.Input("resize_method", options=_PIXEL_RESIZE_METHODS),
             i("mask_blur", default=8, min=0, max=64),
@@ -277,15 +289,6 @@ class BubbaTiledDiffusionUpscaler(IO.ComfyNode):
             i("seam_fix_width", default=64, min=0, max=1024, step=8),
             i("seam_fix_mask_blur", default=8, min=0, max=64),
             i("seam_fix_padding", default=32, min=0, max=1024, step=8),
-            IO.Combo.Input("upscale_model_name", options=upscale_models),
-            pipe.Input("pipe", optional=True),
-            IO.Image.Input("image", optional=True),
-            IO.Latent.Input("latent", optional=True),
-            metadata.Input("metadata", optional=True),
-            IO.Model.Input("model", optional=True),
-            IO.Vae.Input("vae", optional=True),
-            IO.Conditioning.Input("positive", optional=True),
-            IO.Conditioning.Input("negative", optional=True),
         ]
         return IO.Schema(
             node_id="BubbaTiledDiffusionUpscaler",
@@ -339,9 +342,10 @@ class BubbaTiledDiffusionUpscaler(IO.ComfyNode):
         resolved_positive = resolve_pipe_value(positive, source_pipe.positive, "positive conditioning")
         resolved_negative = resolve_pipe_value(negative, source_pipe.negative, "negative conditioning")
 
+        # Connected sockets win over the pipe; within each, pixels win over latents.
         if image is not None:
             source_image = image
-        elif source_pipe.image is not None:
+        elif latent is None and source_pipe.image is not None:
             source_image = source_pipe.image
         else:
             source_latent = latent if latent is not None else source_pipe.latent

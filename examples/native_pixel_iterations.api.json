@@ -1,0 +1,8 @@
+{
+  "1": {"class_type": "EmptyImage", "inputs": {"width": 64, "height": 64, "batch_size": 1, "color": 8421504}},
+  "2": {"class_type": "BubbaPipeIn", "inputs": {"image": ["1", 0]}},
+  "3": {"class_type": "StartLoop", "inputs": {"mode": "simple", "mode.num_iterations": 3, "cache_iterations": false, "initial_iteration_value": ["2", 0]}},
+  "4": {"class_type": "BubbaDitherPattern", "inputs": {"pipe": ["3", 4], "pattern_scale": 1, "amount": 0.1, "pattern": "Bayer", "pattern_size": "8", "levels": 2, "mode": "Pattern texture", "method": "Ordered", "colors": 16, "grayscale": false}},
+  "5": {"class_type": "EndLoop", "inputs": {"output_value": ["4", 0], "next_iteration_value": ["4", 0], "accumulate": true}},
+  "6": {"class_type": "BubbaSaveImage", "inputs": {"pipe": ["5", 0], "save_prefix": "integration/pixel_iteration", "preview_only": false, "save_workflow_metadata": true, "save_a1111_metadata": false, "file_format": "png", "bit_depth": "8-bit", "color_space": "sRGB"}}
+}

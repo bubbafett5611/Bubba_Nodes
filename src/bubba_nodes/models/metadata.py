@@ -24,6 +24,10 @@ class BubbaMetadata(BaseModel):
     scheduler: str = Field(default="", description="Noise scheduler used")
     denoise: float = Field(default=0.0, ge=0.0, le=1.0, description="Denoising strength (0-1)")
     seed: int = Field(default=0, ge=0, description="Random seed for generation")
+    vae_name: str = Field(default="", description="External VAE name, empty when the checkpoint's VAE is used")
+    clip_name: str = Field(default="", description="External CLIP/text encoder name, empty when the checkpoint's CLIP is used")
+    width: int = Field(default=0, ge=0, description="Output image width in pixels")
+    height: int = Field(default=0, ge=0, description="Output image height in pixels")
 
     # Prompt info - populated by prompt builders
     positive_prompt: str = Field(default="", description="Positive prompt used for generation")
@@ -32,8 +36,11 @@ class BubbaMetadata(BaseModel):
     # LoRA info - appended by each BubbaLoraLoader in the chain
     loras: list[str] = Field(default_factory=list, description="LoRA names applied during generation, in order")
 
+    lora_strengths: list[list[float]] = Field(default_factory=list, description="[model, clip] strength for each entry in loras")
+
     # Workflow info
     save_prefix: str = Field(default="", description="Relative output folder/name prefix")
+    notes: str = Field(default="", description="Free-form notes")
 
     model_config = {
         "str_strip_whitespace": True,
@@ -74,7 +81,7 @@ class BubbaMetadata(BaseModel):
         except (ValueError, TypeError):
             return CURRENT_METADATA_SCHEMA_VERSION
 
-    @field_validator("steps", "seed", "clip_skip", mode="before")
+    @field_validator("steps", "seed", "clip_skip", "width", "height", mode="before")
     @classmethod
     def coerce_int(cls, v: Any) -> int:
         try:
@@ -104,6 +111,9 @@ class BubbaMetadata(BaseModel):
 
     @field_validator(
         "model_name",
+        "vae_name",
+        "clip_name",
+        "notes",
         "sampler_name",
         "scheduler",
         "positive_prompt",
@@ -115,6 +125,37 @@ class BubbaMetadata(BaseModel):
     def coerce_text(cls, v: Any) -> str:
         return str(v or "").strip()
 
+    @field_validator("lora_strengths", mode="before")
+    @classmethod
+    def coerce_lora_strengths(cls, v: Any) -> list[list[float]]:
+        if not isinstance(v, list):
+            return []
+        pairs = []
+        for item in v:
+            try:
+                model_strength, clip_strength = (float(x) for x in item)
+            except (TypeError, ValueError):
+                model_strength = clip_strength = 1.0
+            pairs.append([model_strength, clip_strength])
+        return pairs
+
+    @model_validator(mode="after")
+    def align_lora_strengths(self) -> "BubbaMetadata":
+        missing = len(self.loras) - len(self.lora_strengths)
+        if missing > 0:
+            self.lora_strengths = self.lora_strengths + [[1.0, 1.0]] * missing
+        elif missing < 0:
+            self.lora_strengths = self.lora_strengths[: len(self.loras)]
+        return self
+
+    def lora_labels(self) -> list[str]:
+        """LoRA names with strengths, e.g. `style (0.8)` or `style (0.8/0.5)`."""
+        labels = []
+        for name, (model_strength, clip_strength) in zip(self.loras, self.lora_strengths):
+            strength = f"{model_strength:g}" if model_strength == clip_strength else f"{model_strength:g}/{clip_strength:g}"
+            labels.append(f"{name} ({strength})")
+        return labels
+
     def formatted_sampler_info(self) -> str:
         """Generate formatted sampler info string from individual fields."""
         if self.steps <= 0 and not self.sampler_name and not self.scheduler and self.denoise <= 0.0 and self.seed <= 0:
@@ -124,8 +165,12 @@ class BubbaMetadata(BaseModel):
             f"Time: {self.sampler_time_seconds:.3f}s  Seed: {self.seed}  Steps: {self.steps}  CFG: {self.cfg}"
             f"  Sampler: {self.sampler_name}  Scheduler: {self.scheduler}  Denoise: {self.denoise}"
         )
+        if self.width and self.height:
+            info += f"  Size: {self.width}x{self.height}"
+        if self.vae_name:
+            info += f"  VAE: {self.vae_name}"
         if self.loras:
-            info += f"  LoRAs: {', '.join(self.loras)}"
+            info += f"  LoRAs: {', '.join(self.lora_labels())}"
         return info
 
     @classmethod

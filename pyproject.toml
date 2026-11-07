@@ -45,7 +45,7 @@ DisplayName = "Bubba Nodes"
 Icon = ""
 Tags = []
 Repository = "https://github.com/bubbafett5611/Bubba_Nodes"
-requires-comfyui = ">=0.27.0"
+requires-comfyui = ">=0.42.1"
 
 includes = []
 

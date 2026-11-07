@@ -24,18 +24,18 @@ class BubbaDiscordWebhook(IO.ComfyNode):
             category="Bubba Nodes/Image/Send",
             description="Captures images and metadata for Discord and optionally sends them automatically.",
             inputs=[
-                IO.Boolean.Input("enabled", default=False),
+                pipe.Input("pipe", optional=True),
+                IO.Image.Input("image", optional=True),
+                metadata.Input("metadata", optional=True),
                 IO.String.Input("webhook_profile", default="default"),
                 IO.String.Input("message", default="", multiline=True),
+                IO.Combo.Input("image_format", options=["PNG", "JPEG"], default="PNG"),
+                IO.Boolean.Input("enabled", default=False),
                 IO.Boolean.Input("include_embed", default=True),
                 IO.Boolean.Input("include_positive_prompt", default=True),
                 IO.Boolean.Input("include_negative_prompt", default=False),
                 IO.Boolean.Input("include_generation_info", default=True),
                 IO.Boolean.Input("include_loras", default=True),
-                IO.Combo.Input("image_format", options=["PNG", "JPEG"], default="PNG"),
-                pipe.Input("pipe", optional=True),
-                IO.Image.Input("images", optional=True),
-                metadata.Input("metadata", optional=True),
             ],
             outputs=[pipe.Output("pipe"), metadata.Output("metadata"), IO.String.Output("info")],
             hidden=[IO.Hidden.unique_id],
@@ -69,11 +69,11 @@ class BubbaDiscordWebhook(IO.ComfyNode):
         include_loras=True,
         image_format="PNG",
         pipe=None,
-        images=None,
+        image=None,
         metadata=None,
     ):
         source_pipe = BubbaPipe.coerce(pipe)
-        resolved_images = resolve_pipe_value(images, source_pipe.image, "image")
+        resolved_images = resolve_pipe_value(image, source_pipe.image, "image")
         resolved_metadata = BubbaMetadata.coerce(metadata if metadata is not None else source_pipe.metadata)
         updated_pipe = source_pipe.updated(image=resolved_images, metadata=resolved_metadata)
         staging_id = str(cls.hidden.unique_id if cls.hidden is not None else "").strip()

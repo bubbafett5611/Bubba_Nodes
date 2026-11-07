@@ -3,7 +3,6 @@ from comfy_api.latest import IO
 from ..compat.core_nodes import LoraApplier
 from ..compat.paths import get_filename_list
 from ..models import BubbaMetadata, BubbaPipe
-from ..models.pipe import resolve_pipe_value
 from ..utils.checkpointing import checkpoint_display_name
 
 
@@ -20,13 +19,13 @@ class BubbaLoraLoader(IO.ComfyNode):
             category="Bubba Nodes/Generation",
             description="Applies a LoRA to MODEL and CLIP and records it in metadata.",
             inputs=[
-                IO.Combo.Input("lora_name", options=get_filename_list("loras")),
-                IO.Float.Input("strength_model", default=1.0, min=-100.0, max=100.0, step=0.01),
-                IO.Float.Input("strength_clip", default=1.0, min=-100.0, max=100.0, step=0.01),
                 pipe.Input("pipe", optional=True),
                 metadata.Input("metadata", optional=True),
                 IO.Model.Input("model", optional=True),
                 IO.Clip.Input("clip", optional=True),
+                IO.Combo.Input("lora_name", options=get_filename_list("loras")),
+                IO.Float.Input("strength_model", default=1.0, min=-100.0, max=100.0, step=0.01),
+                IO.Float.Input("strength_clip", default=1.0, min=-100.0, max=100.0, step=0.01),
             ],
             outputs=[
                 pipe.Output("pipe"),
@@ -40,14 +39,27 @@ class BubbaLoraLoader(IO.ComfyNode):
     @classmethod
     def execute(cls, lora_name, strength_model, strength_clip, pipe=None, metadata=None, model=None, clip=None):
         source_pipe = BubbaPipe.coerce(pipe)
-        resolved_model = resolve_pipe_value(model, source_pipe.model, "model")
-        resolved_clip = resolve_pipe_value(clip, source_pipe.clip, "clip")
+        resolved_model = model if model is not None else source_pipe.model
+        resolved_clip = clip if clip is not None else source_pipe.clip
+        if resolved_model is None and resolved_clip is None:
+            raise ValueError("LoRA loading requires MODEL, CLIP, or a pipe containing either.")
+        strength_model = strength_model if resolved_model is not None else 0
+        strength_clip = strength_clip if resolved_clip is not None else 0
         model_out, clip_out = LoraApplier().apply(resolved_model, resolved_clip, lora_name, strength_model, strength_clip)
 
         display_name = checkpoint_display_name(lora_name)
         existing = BubbaMetadata.coerce(metadata if metadata is not None else source_pipe.metadata)
-        updated_loras = list(existing.loras) + [display_name]
-        updated_metadata = existing.updated(loras=updated_loras)
-        updated_pipe = source_pipe.updated(model=model_out, clip=clip_out, metadata=updated_metadata)
+        applied = bool(strength_model or strength_clip)
+        updated_metadata = existing.updated(
+            loras=list(existing.loras) + ([display_name] if applied else []),
+            lora_strengths=existing.lora_strengths + ([[strength_model, strength_clip]] if applied else []),
+        )
+        updated_pipe = source_pipe.updated(
+            model=model_out,
+            clip=clip_out,
+            metadata=updated_metadata,
+            positive=None if strength_clip or resolved_clip is not source_pipe.clip else source_pipe.positive,
+            negative=None if strength_clip or resolved_clip is not source_pipe.clip else source_pipe.negative,
+        )
 
         return IO.NodeOutput(updated_pipe, updated_metadata, model_out, clip_out, display_name)

@@ -171,6 +171,49 @@ function getStoredCivitaiDomain() {
 	return CIVITAI_DOMAIN_OPTIONS.some((option) => option.value === current) ? current : CIVITAI_DOMAIN_KEEP;
 }
 
+function createImmichSetting() {
+	const container = createSettingPanel();
+	const url = styleSettingInput(document.createElement("input"));
+	url.type = "url";
+	url.placeholder = "Immich server URL";
+	url.setAttribute("aria-label", "Immich server URL");
+	const key = styleSettingInput(document.createElement("input"));
+	key.type = "password";
+	key.autocomplete = "new-password";
+	key.placeholder = "API key";
+	key.setAttribute("aria-label", "Immich API key");
+	const status = createStatusText("Loading Immich settings...");
+	const save = document.createElement("button");
+	save.textContent = "Save Immich Settings";
+	save.onclick = async () => {
+		save.disabled = true;
+		try {
+			const response = await fetch("/bubba/immich/settings", {
+				method: "POST", headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ url: url.value, api_key: key.value }),
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+			key.value = "";
+			status.textContent = "Saved. API key stored on the ComfyUI server.";
+		} catch (error) {
+			status.textContent = error.message || String(error);
+		} finally {
+			save.disabled = false;
+		}
+	};
+	fetch("/bubba/immich/settings").then(async (response) => {
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		const result = await response.json();
+		url.value = result.url || "";
+		status.textContent = result.configured ? "API key configured. Leave blank to keep it for this server." : "No API key configured.";
+	}).catch((error) => { status.textContent = `Could not load Immich settings: ${error.message}`; });
+	const fields = createFieldRow();
+	fields.append(url, key);
+	container.append(fields, createButtonRow([save]), status);
+	return container;
+}
+
 function createDiscordProfilesSetting() {
 	const container = createSettingPanel();
 	const hint = createText(
@@ -300,11 +343,12 @@ app.registerExtension({
 			const { installLoraTieredMenus } = await import("./lora_menu.js");
 			const { installEmptyLatentSizeMenu } = await import("./latent_size_menu.js");
 			const { installSamplerSeedButton } = await import("./sampler_seed_button.js");
-			const { installImageCompareNode } = await import("./image_compare_node.js");
 			const { installSaveResultWarnings } = await import("./save_result_warnings.js");
 			const { installMetadataDebugNode } = await import("./metadata_debug_node.js");
 			const { installViewTextNode } = await import("./view_text_node.js");
 			const { installDiscordWebhookNode } = await import("./discord_webhook_node.js");
+			const { installImmichUploadNode } = await import("./immich_upload_node.js");
+			const { installSimplePromptSweep } = await import("./simple_prompt_sweep.js");
 
 			// installStringWidgetHook() is deferred to setup() where ComfyWidgets.STRING is ready
 			BubbaTextAutoComplete.enabled = localStorage.getItem(AUTOCOMPLETE_ENABLED_KEY) !== "false";
@@ -317,11 +361,12 @@ app.registerExtension({
 			installLoraTieredMenus();
 			installEmptyLatentSizeMenu();
 			installSamplerSeedButton();
-			installImageCompareNode();
 			installSaveResultWarnings();
 			installMetadataDebugNode();
 			installViewTextNode();
 			installDiscordWebhookNode();
+			installImmichUploadNode();
+			installSimplePromptSweep();
 
 			// Seed caches in background without blocking init
 			try {
@@ -402,6 +447,12 @@ app.registerExtension({
 				name: "Bubba: Discord Webhook Profiles",
 				defaultValue: "",
 				type: createDiscordProfilesSetting,
+			});
+			app.ui.settings.addSetting({
+				id: "bubba.Immich.Connection",
+				name: "Bubba: Immich Connection",
+				defaultValue: "",
+				type: createImmichSetting,
 			});
 
 			app.ui.settings.addSetting({

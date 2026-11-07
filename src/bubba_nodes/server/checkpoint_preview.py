@@ -8,6 +8,7 @@ from ..compat.paths import get_folder_paths, get_full_path
 from ..compat.routes import route_table
 
 _PREVIEW_EXTENSIONS = ("jpeg", "jpg", "png", "webp")
+_SUPPORTED_MODEL_FOLDERS = {"checkpoints", "diffusion_models"}
 _route_registered = False
 _CIVITAI_URL_RE = re.compile(r"https?://(?:www\.)?civitai\.(?:com|red)/models/\d+(?:[^\s\"'>]*)", re.IGNORECASE)
 
@@ -39,7 +40,9 @@ def _resolve_model_file_path(folder_name: str, model: str) -> Path | None:
 
     resolved = get_full_path(folder_name, normalized)
     if resolved is not None and resolved.exists():
-        return resolved
+        target = resolved.resolve()
+        if any(target.is_relative_to(Path(base).resolve()) for base in get_folder_paths(folder_name)):
+            return target
 
     for base in get_folder_paths(folder_name):
         base_path = Path(base).resolve()
@@ -54,6 +57,12 @@ def _resolve_model_file_path(folder_name: str, model: str) -> Path | None:
 
 def _resolve_checkpoint_path(model: str) -> Path | None:
     return _resolve_model_file_path("checkpoints", model)
+
+
+def _resolve_preview_model_path(model: str, folder_name: str) -> Path | None:
+    if folder_name not in _SUPPORTED_MODEL_FOLDERS:
+        folder_name = "checkpoints"
+    return _resolve_model_file_path(folder_name, model)
 
 
 def _resolve_lora_path(model: str) -> Path | None:
@@ -141,6 +150,14 @@ def _build_civitai_url_from_ids(model_id: int | None, version_id: int | None) ->
     return f"https://civitai.red/models/{model_id}?modelVersionId={version_id}"
 
 
+def _safe_sidecar(candidate: Path, model_file: Path) -> bool:
+    """Sidecars must resolve alongside the already-contained model file."""
+    try:
+        return candidate.resolve().parent == model_file.resolve().parent and candidate.is_file()
+    except (OSError, RuntimeError):
+        return False
+
+
 def _resolve_civitai_url(checkpoint_file: Path) -> str | None:
     stem = checkpoint_file.with_suffix("")
     sidecars = (
@@ -153,18 +170,20 @@ def _resolve_civitai_url(checkpoint_file: Path) -> str | None:
     best_version_id: int | None = None
 
     for sidecar in sidecars:
-        if not sidecar.exists() or not sidecar.is_file():
+        if not _safe_sidecar(sidecar, checkpoint_file):
             continue
         try:
+            if sidecar.stat().st_size > 1024 * 1024:
+                continue
             payload = json.loads(sidecar.read_text(encoding="utf-8"))
-        except Exception:
+            direct = _extract_url_from_json_value(payload)
+            model_id, version_id = _collect_ids_from_json(payload)
+        except (OSError, ValueError, TypeError, OverflowError, RecursionError):
             continue
 
-        direct = _extract_url_from_json_value(payload)
         if direct:
             return direct
 
-        model_id, version_id = _collect_ids_from_json(payload)
         if best_model_id is None and model_id is not None:
             best_model_id = model_id
         if best_version_id is None and version_id is not None:
@@ -190,12 +209,13 @@ def register_checkpoint_preview_route() -> None:
     @routes.get("/bubba/checkpoint_preview")
     async def bubba_checkpoint_preview(request):
         model = request.rel_url.query.get("model", "")
-        checkpoint_path = _resolve_checkpoint_path(model)
+        folder_name = request.rel_url.query.get("type", "checkpoints")
+        checkpoint_path = _resolve_preview_model_path(model, folder_name)
         if checkpoint_path is None:
-            return web.Response(status=404, text="checkpoint not found")
+            return web.Response(status=404, text="model not found")
 
         for candidate in _build_preview_candidates(checkpoint_path):
-            if candidate.exists() and candidate.is_file():
+            if _safe_sidecar(candidate, checkpoint_path):
                 return web.FileResponse(path=candidate)
 
         return web.Response(status=404, text="preview not found")
@@ -203,9 +223,10 @@ def register_checkpoint_preview_route() -> None:
     @routes.get("/bubba/checkpoint_civitai_link")
     async def bubba_checkpoint_civitai_link(request):
         model = request.rel_url.query.get("model", "")
-        checkpoint_path = _resolve_checkpoint_path(model)
+        folder_name = request.rel_url.query.get("type", "checkpoints")
+        checkpoint_path = _resolve_preview_model_path(model, folder_name)
         if checkpoint_path is None:
-            return web.json_response({"url": None, "error": "checkpoint not found"}, status=404)
+            return web.json_response({"url": None, "error": "model not found"}, status=404)
 
         url = _resolve_civitai_url(checkpoint_path)
         if not url:
@@ -221,7 +242,7 @@ def register_checkpoint_preview_route() -> None:
             return web.Response(status=404, text="lora not found")
 
         for candidate in _build_preview_candidates(lora_path):
-            if candidate.exists() and candidate.is_file():
+            if _safe_sidecar(candidate, lora_path):
                 return web.FileResponse(path=candidate)
 
         return web.Response(status=404, text="preview not found")

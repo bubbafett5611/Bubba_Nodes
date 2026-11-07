@@ -3,8 +3,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import tempfile
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -14,10 +12,11 @@ from typing import Any, Mapping
 
 from ..compat.paths import get_user_directory
 from ..compat.routes import route_table
+from ..models import BubbaMetadata
+from .staging import publish_directory, staging_name, write_json_atomic
 
 _route_registered = False
 _PROFILE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,63}$")
-_STAGING_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _MAX_FILES_PER_MESSAGE = 10
 _MAX_MESSAGE_LENGTH = 2000
 _MAX_EMBED_FIELD_LENGTH = 1024
@@ -56,19 +55,6 @@ def list_profile_names() -> list[str]:
     return sorted(_read_profiles(), key=str.casefold)
 
 
-def _write_json_atomic(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False, dir=path.parent, suffix=".tmp") as handle:
-            temp_path = Path(handle.name)
-            json.dump(payload, handle, ensure_ascii=False, indent=2)
-        temp_path.replace(path)
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
-
-
 def _validate_profile_name(name: str) -> str:
     normalized = str(name or "").strip()
     if not _PROFILE_NAME_RE.fullmatch(normalized):
@@ -93,7 +79,7 @@ def save_profile(name: str, url: str) -> None:
     webhook_url = _validate_webhook_url(url)
     profiles = _read_profiles()
     profiles[profile_name] = webhook_url
-    _write_json_atomic(_profiles_path(), profiles)
+    write_json_atomic(_profiles_path(), profiles)
 
 
 def delete_profile(name: str) -> bool:
@@ -102,19 +88,12 @@ def delete_profile(name: str) -> bool:
     existed = profile_name in profiles
     if existed:
         profiles.pop(profile_name)
-        _write_json_atomic(_profiles_path(), profiles)
+        write_json_atomic(_profiles_path(), profiles)
     return existed
 
 
-def _validate_staging_id(staging_id: Any) -> str:
-    normalized = str(staging_id or "").strip()
-    if not _STAGING_ID_RE.fullmatch(normalized):
-        raise ValueError("Invalid Discord staging ID.")
-    return normalized
-
-
 def staging_directory(staging_id: Any) -> Path:
-    return _staging_root() / _validate_staging_id(staging_id)
+    return _staging_root() / staging_name(staging_id, "Invalid Discord staging ID.")
 
 
 def replace_staged_payload(staging_id: Any, image_paths: list[Path], manifest: Mapping[str, Any]) -> Path:
@@ -131,17 +110,8 @@ def replace_staged_payload(staging_id: Any, image_paths: list[Path], manifest: M
             copied_names.append(filename)
         stored_manifest = dict(manifest)
         stored_manifest["images"] = copied_names
-        _write_json_atomic(temp_dir / "manifest.json", stored_manifest)
-        if target.exists():
-            shutil.rmtree(target)
-        for attempt in range(5):
-            try:
-                temp_dir.rename(target)
-                break
-            except PermissionError:
-                if attempt == 4:
-                    raise
-                time.sleep(0.02 * (attempt + 1))
+        write_json_atomic(temp_dir / "manifest.json", stored_manifest)
+        publish_directory(temp_dir, target)
         return target
     finally:
         if temp_dir.exists():
@@ -189,7 +159,9 @@ def _build_embed(manifest: Mapping[str, Any]) -> dict[str, Any] | None:
         if generation_parts:
             fields.append({"name": "Generation", "value": _truncate("\n".join(generation_parts), _MAX_EMBED_FIELD_LENGTH)})
     if manifest.get("include_loras", True) and metadata.get("loras"):
-        fields.append({"name": "LoRAs", "value": _truncate(", ".join(metadata["loras"]), _MAX_EMBED_FIELD_LENGTH)})
+        fields.append(
+            {"name": "LoRAs", "value": _truncate(", ".join(BubbaMetadata.coerce(metadata).lora_labels()), _MAX_EMBED_FIELD_LENGTH)}
+        )
     if manifest.get("include_positive_prompt", True) and metadata.get("positive_prompt"):
         fields.append({"name": "Positive prompt", "value": _truncate(metadata["positive_prompt"], _MAX_EMBED_FIELD_LENGTH)})
     if manifest.get("include_negative_prompt", False) and metadata.get("negative_prompt"):

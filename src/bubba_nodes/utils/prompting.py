@@ -1,5 +1,6 @@
-import logging
 import re
+
+import torch
 
 # TODO(new-feature): Support weighted tags syntax helpers (e.g., (tag:1.2)) with optional normalization rules.
 # TODO(optimize): Memoize prompt section normalization for repeated identical section payloads.
@@ -7,7 +8,6 @@ import re
 
 _SPLIT_RE = re.compile(r"\s*,\s*")
 _MULTI_SPACE_RE = re.compile(r"\s+")
-logger = logging.getLogger("bubba_nodes")
 
 SECTION_KEYS: tuple[str, ...] = (
     "character",
@@ -183,40 +183,26 @@ def build_prompts_from_sections(
 
 def encode_conditioning(clip, text: str):
     if clip is None:
-        logger.warning(
-            "CLIP is None; the loaded model may not include a CLIP encoder "
-            "(for example, a unet-only or distilled model). Returning empty conditioning."
-        )
-        return empty_conditioning()
+        raise ValueError("Prompt encoding requires CLIP; load a matching text encoder for diffusion-only models.")
 
-    def _encode_with_tokens(raw_text: str):
-        tokens = clip.tokenize(raw_text)
-        if hasattr(clip, "encode_from_tokens_scheduled"):
-            return clip.encode_from_tokens_scheduled(tokens)
-        cond, pooled = clip.encode_from_tokens(tokens, return_pooled=True)
-        return [[cond, {"pooled_output": pooled}]]
-
-    # Some text encoders (notably Anima/Qwen integrations) can throw a token
-    # conversion TypeError for weighted prompt syntax. Retry once with a
-    # de-weighted/plain-text variant before falling back to empty conditioning.
-    source_text = text or ""
     try:
-        return _encode_with_tokens(source_text)
-    except TypeError as exc:
-        simplified = re.sub(r"\(([^()]+?):\s*[-+]?\d*\.?\d+\)", r"\1", source_text)
-        simplified = simplified.replace("(", "").replace(")", "")
-        simplified = simplified.replace("[", "").replace("]", "")
-        simplified = _MULTI_SPACE_RE.sub(" ", simplified).strip()
-        if simplified and simplified != source_text:
-            try:
-                logger.warning("CLIP encoding failed with weighted prompt syntax; retrying with simplified prompt text.")
-                return _encode_with_tokens(simplified)
-            except TypeError as retry_exc:
-                logger.warning("CLIP encoding failed after simplified retry; returning empty conditioning. Error: %s", retry_exc)
-                return empty_conditioning()
+        tokens = clip.tokenize(text or "")
+        return clip.encode_from_tokens_scheduled(tokens)
+    except torch.cuda.OutOfMemoryError:
+        # ComfyUI's executor recognizes OOM by type to report it and free memory.
+        raise
+    except Exception as error:
+        raise RuntimeError("CLIP prompt encoding failed. Check the text encoder, CLIP type, and prompt syntax.") from error
 
-        logger.warning("CLIP encoding failed; returning empty conditioning. Error: %s", exc)
-        return empty_conditioning()
+
+def apply_clip_skip(clip, clip_skip: int):
+    """Return the CLIP with A1111-style clip skip applied and the skip actually recorded."""
+    applied_clip_skip = max(0, int(clip_skip or 0))
+    if clip is None or applied_clip_skip == 0:
+        return clip, 0
+    clip = clip.clone()
+    clip.clip_layer(-applied_clip_skip)
+    return clip, applied_clip_skip
 
 
 def empty_conditioning():

@@ -12,6 +12,7 @@ from ..utils.checkpoint_merge import (
     recipe_text,
     sanitize_checkpoint_prefix,
     triple_merge_state_dict,
+    validate_merge_metadata,
 )
 from ..utils.checkpointing import checkpoint_display_name
 
@@ -36,13 +37,13 @@ class BubbaCheckpointMerge(IO.ComfyNode):
             node_id="BubbaCheckpointMerge",
             display_name="Bubba Checkpoint Merge",
             category="Bubba Nodes/Merge",
-            description="Blends two checkpoints while carrying unmatched keys from checkpoint A.",
+            description="Blends compatible floating-point checkpoints; rejects mismatched or quantized layouts.",
             inputs=[
+                IO.Custom("BUBBA_PIPE").Input("pipe", optional=True),
+                IO.Custom("BUBBA_METADATA").Input("metadata", optional=True),
                 IO.Combo.Input("checkpoint_a", options=checkpoint_choices()),
                 IO.Combo.Input("checkpoint_b", options=checkpoint_choices()),
                 IO.Float.Input("ratio", default=0.5, min=0.0, max=1.0, step=0.01),
-                IO.Custom("BUBBA_PIPE").Input("pipe", optional=True),
-                IO.Custom("BUBBA_METADATA").Input("metadata", optional=True),
             ],
             outputs=_merge_outputs(),
         )
@@ -53,7 +54,10 @@ class BubbaCheckpointMerge(IO.ComfyNode):
         ratio = max(0.0, min(1.0, float(ratio)))
         sd_a, metadata_a = load_checkpoint_state_dict(checkpoint_a)
         sd_b, _metadata_b = load_checkpoint_state_dict(checkpoint_b)
+        validate_merge_metadata(metadata_a, _metadata_b)
         merged, stats = binary_merge_state_dict(sd_a, sd_b, ratio)
+        # Release the full source checkpoints before building the live model objects.
+        del sd_a, sd_b
 
         name_a = checkpoint_display_name(checkpoint_a)
         name_b = checkpoint_display_name(checkpoint_b)
@@ -86,10 +90,7 @@ class BubbaCheckpointMerge(IO.ComfyNode):
             negative=None,
             metadata=updated_metadata,
         )
-        info = (
-            f"Merged {stats['merged_tensors']} tensor(s). "
-            f"Carried {stats['carried_a_keys']} A-only key(s); skipped {stats['shape_mismatch_keys']} incompatible shared key(s)."
-        )
+        info = f"Merged {stats['merged_tensors']} tensor(s); copied {stats['copied_tensors']} non-weight tensor(s) from A."
         return IO.NodeOutput(updated_pipe, payload, updated_metadata, model, clip, vae, recipe_text(recipe), info)
 
 
@@ -103,12 +104,12 @@ class BubbaTripleCheckpointMerge(IO.ComfyNode):
             category="Bubba Nodes/Merge",
             description="Performs A + (B - C) * strength checkpoint merging.",
             inputs=[
+                IO.Custom("BUBBA_PIPE").Input("pipe", optional=True),
+                IO.Custom("BUBBA_METADATA").Input("metadata", optional=True),
                 IO.Combo.Input("checkpoint_a", options=choices),
                 IO.Combo.Input("checkpoint_b", options=choices),
                 IO.Combo.Input("checkpoint_c", options=choices),
                 IO.Float.Input("strength", default=1.0, min=-2.0, max=2.0, step=0.01),
-                IO.Custom("BUBBA_PIPE").Input("pipe", optional=True),
-                IO.Custom("BUBBA_METADATA").Input("metadata", optional=True),
             ],
             outputs=_merge_outputs(),
         )
@@ -120,8 +121,11 @@ class BubbaTripleCheckpointMerge(IO.ComfyNode):
         sd_a, metadata_a = load_checkpoint_state_dict(checkpoint_a)
         sd_b, _metadata_b = load_checkpoint_state_dict(checkpoint_b)
         sd_c, _metadata_c = load_checkpoint_state_dict(checkpoint_c)
+        validate_merge_metadata(metadata_a, _metadata_b, _metadata_c)
 
         merged, stats = triple_merge_state_dict(sd_a, sd_b, sd_c, strength)
+        # Release the full source checkpoints before building the live model objects.
+        del sd_a, sd_b, sd_c
         name_a = checkpoint_display_name(checkpoint_a)
         name_b = checkpoint_display_name(checkpoint_b)
         name_c = checkpoint_display_name(checkpoint_c)
@@ -156,8 +160,8 @@ class BubbaTripleCheckpointMerge(IO.ComfyNode):
             metadata=updated_metadata,
         )
         info = (
-            f"Merged {stats['merged_tensors']} tensor(s) with A + (B - C) * {strength:g}. "
-            f"Carried {stats['carried_a_keys']} A-only key(s); skipped {stats['shape_mismatch_keys']} incompatible key(s)."
+            f"Merged {stats['merged_tensors']} tensor(s) with A + (B - C) * {strength:g}; "
+            f"copied {stats['copied_tensors']} non-weight tensor(s) from A."
         )
         return IO.NodeOutput(updated_pipe, payload, updated_metadata, model, clip, vae, recipe_text(recipe), info)
 

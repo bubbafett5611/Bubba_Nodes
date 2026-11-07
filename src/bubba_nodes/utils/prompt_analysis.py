@@ -1,6 +1,7 @@
+from .preset_store import read_store
 from .prompting import clean_prompt_value, dedupe_prompt_tokens, split_prompt_tokens
 
-# Keep this list concise and practical for prompt quality checks.
+# Built-in pairs; extra pairs go in bubba_nodes/prompt_conflicts.json in the ComfyUI user folder as {"pairs": [["a", "b"]]}.
 CONFLICT_PAIRS: tuple[tuple[str, str], ...] = (
     ("solo", "multiple people"),
     ("male", "female"),
@@ -8,6 +9,14 @@ CONFLICT_PAIRS: tuple[tuple[str, str], ...] = (
     ("indoors", "outdoors"),
     ("safe", "nsfw"),
 )
+
+
+def conflict_pairs() -> tuple[tuple[str, str], ...]:
+    extra = read_store("prompt_conflicts.json").get("pairs", [])
+    custom = tuple(
+        (str(pair[0]).strip().lower(), str(pair[1]).strip().lower()) for pair in extra if isinstance(pair, list) and len(pair) == 2
+    )
+    return CONFLICT_PAIRS + custom
 
 
 def find_duplicate_prompt_tokens(parts: list[str]) -> list[str]:
@@ -27,7 +36,7 @@ def find_duplicate_prompt_tokens(parts: list[str]) -> list[str]:
 def find_pair_conflicts(parts: list[str]) -> list[str]:
     normalized = {part.strip().lower() for part in parts if part.strip()}
     warnings: list[str] = []
-    for left, right in CONFLICT_PAIRS:
+    for left, right in conflict_pairs():
         if left in normalized and right in normalized:
             warnings.append(f"{left} <-> {right}")
     return warnings

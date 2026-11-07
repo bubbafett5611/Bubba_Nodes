@@ -1,0 +1,9 @@
+{
+  "1": {"class_type": "BubbaSamplerControls", "inputs": {"steps": 24, "cfg": 6.5, "sampler_name": "euler", "scheduler": "simple", "denoise": 0.75}},
+  "2": {"class_type": "BubbaSamplerControls", "inputs": {"steps": ["1", 0], "cfg": ["1", 1], "sampler_name": ["1", 2], "scheduler": ["1", 3], "denoise": ["1", 4]}},
+  "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}},
+  "4": {"class_type": "PreviewAny", "inputs": {"source": ["2", 1]}},
+  "5": {"class_type": "PreviewAny", "inputs": {"source": ["2", 2]}},
+  "6": {"class_type": "PreviewAny", "inputs": {"source": ["2", 3]}},
+  "7": {"class_type": "PreviewAny", "inputs": {"source": ["2", 4]}}
+}

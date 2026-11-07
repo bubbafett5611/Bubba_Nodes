@@ -23,14 +23,15 @@ class BubbaCharacterPromptBuilder(IO.ComfyNode):
             for name, group in zip(names, groups)
         ]
         pipe, metadata = IO.Custom("BUBBA_PIPE"), IO.Custom("BUBBA_METADATA")
-        inputs += [
-            IO.Combo.Input("format_mode", options=["booru", "prose", "hybrid"], default="hybrid"),
-            IO.Boolean.Input("cleanup", default=True),
-            IO.Boolean.Input("dedupe", default=True),
-            pipe.Input("pipe", optional=True),
-            metadata.Input("metadata", optional=True),
-            IO.Clip.Input("clip", optional=True),
-        ]
+        inputs = (
+            [pipe.Input("pipe", optional=True), metadata.Input("metadata", optional=True), IO.Clip.Input("clip", optional=True)]
+            + inputs
+            + [
+                IO.Combo.Input("format_mode", options=["booru", "prose", "hybrid"], default="hybrid"),
+                IO.Boolean.Input("cleanup", default=True),
+                IO.Boolean.Input("dedupe", default=True),
+            ]
+        )
         return IO.Schema(
             node_id="BubbaCharacterPromptBuilder",
             display_name="Bubba Character Prompt Builder",

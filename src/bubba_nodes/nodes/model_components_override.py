@@ -1,38 +1,15 @@
 from __future__ import annotations
 
-import logging
-
 from comfy_api.latest import IO
 
-from ..compat.core_nodes import load_clip, load_vae, vae_names
+from ..compat.core_nodes import clip_types, load_clip, load_vae, vae_names
 from ..compat.paths import get_filename_list
 from ..models import BubbaPipe
 from ..models.pipe import resolve_pipe_value
+from ..utils.prompting import apply_clip_skip
 
 
-_CLIP_TYPES = [
-    "stable_diffusion",
-    "stable_cascade",
-    "sd3",
-    "stable_audio",
-    "mochi",
-    "ltxv",
-    "pixart",
-    "cosmos",
-    "lumina2",
-    "wan",
-    "hidream",
-    "chroma",
-    "ace",
-    "omnigen2",
-    "qwen_image",
-    "hunyuan_image",
-    "flux2",
-    "ovis",
-    "longcat_image",
-]
 _KEEP_PIPE_COMPONENT = "None (keep pipe component)"
-logger = logging.getLogger("bubba_nodes")
 
 
 def _clip_choices() -> list[str]:
@@ -58,7 +35,7 @@ class BubbaModelComponentsOverride(IO.ComfyNode):
                 pipe.Input("pipe"),
                 IO.Combo.Input("clip_name", options=_clip_choices(), default=_KEEP_PIPE_COMPONENT),
                 IO.Combo.Input("vae_name", options=_vae_choices(), default=_KEEP_PIPE_COMPONENT),
-                IO.Combo.Input("clip_type", options=_CLIP_TYPES, default="stable_diffusion"),
+                IO.Combo.Input("clip_type", options=clip_types(), default="stable_diffusion"),
                 IO.Int.Input("clip_skip", default=0, min=0, max=24),
                 IO.Combo.Input("clip_device", options=["default", "cpu"], default="default"),
             ],
@@ -93,14 +70,7 @@ class BubbaModelComponentsOverride(IO.ComfyNode):
         clip = resolve_pipe_value(None, clip, "clip")
         vae = resolve_pipe_value(None, vae, "vae")
 
-        applied_clip_skip = max(0, int(clip_skip or 0))
-        if applied_clip_skip > 0:
-            try:
-                clip = clip.clone()
-                clip.clip_layer(-applied_clip_skip)
-            except Exception as error:
-                logger.warning("Failed to apply CLIP skip=%s. Using unmodified CLIP. Error: %s", applied_clip_skip, error)
-                applied_clip_skip = 0
+        clip, applied_clip_skip = apply_clip_skip(clip, clip_skip)
 
         metadata = source_pipe.metadata.updated(clip_skip=applied_clip_skip)
         updated_pipe = source_pipe.updated(

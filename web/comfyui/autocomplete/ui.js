@@ -4,6 +4,7 @@ import { getTagCategoryLabel, formatNumber, getSearchQueryVariations } from './u
 import { getSearchIndex, findMatchesFromIndex, findMatchMetadata } from './search.js';
 import { getWordList, ensureEmbeddingCacheSeeded, ensureWildcardCacheSeeded, findWildcardMatches } from './cache.js';
 import { findPromptSnippetsByQuery, normalizeSnippetName, savePromptSnippet } from './snippets.js';
+import { installPromptWidgetBindings } from './widget_binding.js';
 
 const WORKER_RESPONSE_TIMEOUT_MS = 10000;
 const PROMPT_CHIP_LIMIT = 36;
@@ -1452,23 +1453,6 @@ BubbaTextAutoComplete.suggestionLimit = 20;
 BubbaTextAutoComplete.replaceUnderscores = false;
 BubbaTextAutoComplete.promptAssistantEnabled = true;
 
-function resolveGroup(node, inputName, inputData) {
-	const config = inputData?.[1]?.["bubba.autocomplete"];
-	if (config === false) {
-		return null;
-	}
-	if (typeof config === "object" && typeof config.group === "string") {
-		return config.group;
-	}
-	if (typeof inputName === "string") {
-		return inputName;
-	}
-	if ((node?.comfyClass || "").toLowerCase().includes("prompt")) {
-		return "common";
-	}
-	return null;
-}
-
 export function installStringWidgetHook() {
 	try {
 		const ComfyWidgets = window.comfyAPI?.widgets?.ComfyWidgets;
@@ -1477,43 +1461,12 @@ export function installStringWidgetHook() {
 			return;
 		}
 
-		const original = ComfyWidgets.STRING;
-		if (!original) {
-			console.warn("Bubba Autocomplete: ComfyWidgets.STRING not available");
-			return;
-		}
-		if (original?.__bubbaAutoCompletePatched) {
-			return;
-		}
-
-		ComfyWidgets.STRING = function (node, inputName, inputData) {
-			const result = original.apply(this, arguments);
-			const options = inputData?.[1] || {};
-			if (!options.multiline) {
-				return result;
-			}
-
-			const className = node?.comfyClass || "";
-			if (!className.startsWith("Bubba")) {
-				return result;
-			}
-
-			const group = resolveGroup(node, inputName, inputData);
-			if (!group) {
-				return result;
-			}
-
-			const inputEl = result?.widget?.inputEl || result?.widget?.element;
-			if (!inputEl || inputEl.dataset.bubbaAutocompleteAttached === "1") {
-				return result;
-			}
-
-			inputEl.dataset.bubbaAutocompleteAttached = "1";
-			new BubbaTextAutoComplete(inputEl, group, node, inputName);
-			return result;
-		};
-
-		ComfyWidgets.STRING.__bubbaAutoCompletePatched = true;
+		installPromptWidgetBindings({ app: window.comfyAPI.app.app, ComfyWidgets,
+			attach(inputEl, group, node, inputName) {
+				const instance = new BubbaTextAutoComplete(inputEl, group, node, inputName);
+				if (document.activeElement === inputEl) instance.onFocus();
+			},
+		});
 	} catch (error) {
 		console.error("Bubba Autocomplete: Failed to install string widget hook:", error);
 	}

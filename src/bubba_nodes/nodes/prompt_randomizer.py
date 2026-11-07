@@ -81,19 +81,23 @@ class BubbaPromptRandomizer(IO.ComfyNode):
     @classmethod
     def define_schema(cls):
         auto = lambda group: {"bubba.autocomplete": {"group": group}}
+        pipe, metadata = IO.Custom("BUBBA_PIPE"), IO.Custom("BUBBA_METADATA")
         inputs = [
-            IO.Int.Input("seed", default=0, min=0, max=2**32 - 1),
+            pipe.Input("pipe", optional=True),
+            metadata.Input("metadata", optional=True),
+            IO.Clip.Input("clip", optional=True),
             IO.String.Input("prefix_text", default="", multiline=True, extra_dict=auto("quality")),
             IO.String.Input("extra_positive", default="", multiline=True, extra_dict=auto("positive")),
             IO.String.Input("negative_prompt", default="", multiline=True, extra_dict=auto("negative")),
+            IO.Int.Input("seed", default=0, min=0, max=2**32 - 1),
+        ]
+        for category_name, items in load_prompt_randomizer_categories().items():
+            inputs.append(IO.Combo.Input(category_name, options=[_DISABLED, _RANDOM, *items], default=_DISABLED))
+        inputs += [
             IO.Boolean.Input("cleanup", default=True),
             IO.Boolean.Input("dedupe", default=True),
             IO.Boolean.Input("remove_category_underscores", default=False),
         ]
-        for category_name, items in load_prompt_randomizer_categories().items():
-            inputs.append(IO.Combo.Input(category_name, options=[_DISABLED, _RANDOM, *items], default=_DISABLED))
-        pipe, metadata = IO.Custom("BUBBA_PIPE"), IO.Custom("BUBBA_METADATA")
-        inputs += [pipe.Input("pipe", optional=True), metadata.Input("metadata", optional=True), IO.Clip.Input("clip", optional=True)]
         return IO.Schema(
             node_id="BubbaPromptRandomizer",
             display_name="Bubba Prompt Randomizer",

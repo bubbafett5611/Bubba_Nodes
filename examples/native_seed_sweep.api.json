@@ -1,0 +1,6 @@
+{
+  "1": {"class_type": "StartLoop", "inputs": {"mode": "For", "mode.start_iteration_index": 42, "mode.max_iteration": 45, "mode.step": 1, "cache_iterations": false}},
+  "2": {"class_type": "BubbaSeedControl", "inputs": {"seed": ["1", 0]}},
+  "3": {"class_type": "EndLoop", "inputs": {"output_value": ["2", 1], "accumulate": true}},
+  "4": {"class_type": "BubbaViewText", "inputs": {"text": ["3", 0]}}
+}

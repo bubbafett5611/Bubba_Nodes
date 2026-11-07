@@ -30,7 +30,7 @@ def _font(size: int):
             return ImageFont.truetype(name, size=size)
         except OSError:
             pass
-    return ImageFont.load_default()
+    return ImageFont.load_default(size=size)
 
 
 def _background_rgb(name: str) -> tuple[int, int, int]:
@@ -115,11 +115,12 @@ class BubbaModelCompareSheet(IO.ComfyNode):
                 IO.Image.Input("image_2", optional=True),
                 IO.Image.Input("image_3", optional=True),
                 IO.Image.Input("image_4", optional=True),
-                IO.Combo.Input("layout", options=_LAYOUTS, default="Auto"),
+                IO.Int.Input("batch_index", default=0, min=0, max=65535),
                 IO.Combo.Input("fit_mode", options=_FIT_MODES, default="Fit with padding"),
                 IO.Int.Input("gap", default=12, min=0, max=256),
-                IO.Combo.Input("background", options=_BACKGROUNDS, default="Black"),
                 IO.Int.Input("font_size", default=28, min=8, max=256),
+                IO.Combo.Input("layout", options=_LAYOUTS, default="Auto"),
+                IO.Combo.Input("background", options=_BACKGROUNDS, default="Black"),
                 IO.Combo.Input("label_position", options=_LABEL_POSITIONS, default="Bottom left"),
             ],
             outputs=[
@@ -148,12 +149,15 @@ class BubbaModelCompareSheet(IO.ComfyNode):
         image_2=None,
         image_3=None,
         image_4=None,
+        batch_index=0,
     ):
         entries = cls._entries((pipe_1, pipe_2, pipe_3, pipe_4), (image_1, image_2, image_3, image_4))
         if not entries:
             raise ValueError("Bubba Model Compare Sheet needs at least one connected pipe or image.")
 
-        pil_images = [tensor_sample_to_pil(entry.image[0]) for entry in entries]
+        if not isinstance(batch_index, int) or batch_index < 0 or any(batch_index >= len(entry.image) for entry in entries):
+            raise ValueError("Batch index must identify an image in every connected comparison batch.")
+        pil_images = [tensor_sample_to_pil(entry.image[batch_index]) for entry in entries]
         cell_size = (max(image.width for image in pil_images), max(image.height for image in pil_images))
         rows, columns = _layout_shape(layout, len(entries))
         spacing = max(0, int(gap))
@@ -174,7 +178,7 @@ class BubbaModelCompareSheet(IO.ComfyNode):
         result_image = torch.from_numpy(array).to(device=reference.device, dtype=reference.dtype).unsqueeze(0)
         labels = [entry.label for entry in entries]
         metadata = entries[0].pipe.metadata.updated(model_name=" vs ".join(labels))
-        result_pipe = entries[0].pipe.updated(image=result_image, metadata=metadata)
+        result_pipe = entries[0].pipe.updated(image=result_image, metadata=metadata, mask=None, latent=None)
         info = f"Compared {len(entries)} models in {rows}x{columns}: " + " | ".join(labels)
         return IO.NodeOutput(result_pipe, result_image, metadata, info)
 

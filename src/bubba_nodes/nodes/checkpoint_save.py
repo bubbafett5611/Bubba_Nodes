@@ -15,8 +15,8 @@ class BubbaSaveCheckpoint(IO.ComfyNode):
             category="Bubba Nodes/Merge",
             description="Saves a Bubba checkpoint merge payload as a safetensors checkpoint.",
             inputs=[
-                merge.Input("checkpoint_merge"),
                 IO.String.Input("filename_prefix", default=""),
+                merge.Input("checkpoint_merge"),
                 IO.Boolean.Input("overwrite", default=False),
                 IO.Boolean.Input("save_recipe_sidecar", default=True),
             ],

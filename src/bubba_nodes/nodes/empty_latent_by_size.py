@@ -1,10 +1,10 @@
 from dataclasses import dataclass
-import re
 
 import torch
 from comfy_api.latest import IO
 
 from ..models import BubbaPipe
+from ..compat.core_nodes import empty_image_latent
 
 # TODO(new-feature): Allow user-defined size presets loaded from a JSON file so artists can share profile packs.
 # TODO(new-node): Add a companion latent size recommender node that suggests dimensions from target aspect ratio + VRAM budget.
@@ -118,8 +118,6 @@ _DIMENSIONS_BY_OPTION = {
     _preset_option_label(preset, group.heading): (preset.width, preset.height) for group in _DIMENSION_GROUPS for preset in group.presets
 }
 
-_LEGACY_DIMENSION_RE = re.compile(r"\((\d+)x(\d+)\)")
-
 
 class BubbaEmptyLatentBySize(IO.ComfyNode):
     @classmethod
@@ -131,10 +129,12 @@ class BubbaEmptyLatentBySize(IO.ComfyNode):
             category="Bubba Nodes/Generation",
             description="Creates an empty latent from a preset size with optional aspect-ratio inversion.",
             inputs=[
-                IO.Combo.Input("size", options=_DIMENSION_OPTIONS, default="1:1 | 1024x1024 - SDXL"),
-                IO.Boolean.Input("invert_aspect_ratio", default=False),
-                IO.Int.Input("batch_size", default=1, min=1, max=4096, control_after_generate=False),
                 pipe.Input("pipe", optional=True),
+                IO.Model.Input("model", optional=True),
+                IO.Int.Input("batch_size", default=1, min=1, max=4096, control_after_generate=False),
+                IO.Combo.Input("size", options=_DIMENSION_OPTIONS, default="1:1 | 1024x1024 - SDXL"),
+                IO.Combo.Input("latent_mode", options=["Model", "Conventional 4-channel"], default="Conventional 4-channel"),
+                IO.Boolean.Input("invert_aspect_ratio", default=False),
             ],
             outputs=[pipe.Output("pipe"), IO.Latent.Output("latent"), IO.Int.Output("width"), IO.Int.Output("height")],
         )
@@ -144,20 +144,28 @@ class BubbaEmptyLatentBySize(IO.ComfyNode):
         if size in _DIMENSIONS_BY_OPTION:
             width, height = _DIMENSIONS_BY_OPTION[size]
         else:
-            # Backward compatibility for older workflow values like "Medium (1344x768)".
-            match = _LEGACY_DIMENSION_RE.search(str(size or ""))
-            if not match:
-                raise ValueError(f"Invalid size preset selection: {size}")
-            width, height = int(match.group(1)), int(match.group(2))
+            raise ValueError(f"Invalid size preset selection: {size}")
 
         if invert_aspect_ratio:
             width, height = height, width
         return (width, height)
 
     @classmethod
-    def execute(cls, size, invert_aspect_ratio, batch_size, pipe=None):
+    def execute(cls, size, invert_aspect_ratio, batch_size, pipe=None, model=None, latent_mode="Conventional 4-channel"):
         source_pipe = BubbaPipe.coerce(pipe)
         width, height = cls._resolve_dimensions(size, invert_aspect_ratio)
-        latent = torch.zeros([batch_size, 4, height // 8, width // 8], device="cpu")
-        latent_payload = {"samples": latent}
-        return IO.NodeOutput(source_pipe.updated(latent=latent_payload), latent_payload, width, height)
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or not 1 <= batch_size <= 4096:
+            raise ValueError("Batch size must be an integer between 1 and 4096.")
+        resolved_model = model if model is not None else source_pipe.model
+        if latent_mode == "Model":
+            if resolved_model is None:
+                raise ValueError("Model latent mode requires a MODEL input or pipe.model.")
+            latent_payload = empty_image_latent(resolved_model, width, height, batch_size)
+        elif latent_mode == "Conventional 4-channel":
+            latent_payload = {"samples": torch.zeros([batch_size, 4, height // 8, width // 8], device="cpu")}
+        else:
+            raise ValueError("Unknown latent mode.")
+        metadata = source_pipe.metadata.updated(width=width, height=height)
+        return IO.NodeOutput(
+            source_pipe.updated(model=resolved_model, latent=latent_payload, metadata=metadata), latent_payload, width, height
+        )

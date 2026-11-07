@@ -1,35 +1,25 @@
 from __future__ import annotations
 
-import torch
+
+def metadata_enabled():
+    from comfy.cli_args import args
+
+    return not args.disable_metadata
 
 
 def pillow_call(func, *args):
-    try:
-        import node_helpers  # type: ignore
-    except Exception:
-        return func(*args)
-    if hasattr(node_helpers, "pillow"):
-        return node_helpers.pillow(func, *args)
-    return func(*args)
+    import node_helpers
+
+    return node_helpers.pillow(func, *args)
 
 
 def intermediate_dtype():
-    try:
-        import comfy.model_management  # type: ignore
+    from comfy import model_management
 
-        if hasattr(comfy.model_management, "intermediate_dtype"):
-            return comfy.model_management.intermediate_dtype()
-    except Exception:
-        pass
-    return torch.float32
+    return model_management.intermediate_dtype()
 
 
 def intermediate_device():
-    try:
-        import comfy.model_management  # type: ignore
+    from comfy import model_management
 
-        if hasattr(comfy.model_management, "intermediate_device"):
-            return comfy.model_management.intermediate_device()
-    except Exception:
-        pass
-    return "cpu"
+    return model_management.intermediate_device()

@@ -1,13 +1,15 @@
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 import torch
 from comfy_api.latest import IO
 
 from ..models import BubbaPipe
 from ..models.pipe import resolve_pipe_value
-from ..utils.image_ops import pil_to_tensor_like, tensor_sample_to_pil
+from .model_compare_sheet import _font
+from ..utils.image_ops import pil_to_tensor_like, pipe_with_edited_image, tensor_sample_to_pil
 
 
+_TEXT_COLORS = {"white": (255, 255, 255), "black": (0, 0, 0), "gray": (128, 128, 128)}
 _ANCHOR_POINTS = [
     "top_left",
     "top_center",
@@ -59,12 +61,13 @@ def _build_watermark_rgba(watermark, watermark_mask=None) -> Image.Image | None:
     if watermark is None or watermark.shape[0] == 0:
         return None
 
-    mark_sample = np.clip(255.0 * watermark[0].cpu().numpy(), 0, 255).astype(np.uint8)
-    mark_pil = Image.fromarray(mark_sample)
+    mark_pil = tensor_sample_to_pil(watermark[0])
     if mark_pil.mode != "RGBA":
         mark_pil = mark_pil.convert("RGBA")
 
     if watermark_mask is not None and watermark_mask.shape[0] > 0:
+        if not torch.isfinite(watermark_mask).all() or torch.any(watermark_mask < 0) or torch.any(watermark_mask > 1):
+            raise ValueError("Watermark mask must contain finite values in [0, 1].")
         mask_sample = np.clip(255.0 * watermark_mask[0].cpu().numpy(), 0, 255).astype(np.uint8)
         if mask_sample.ndim == 3:
             mask_sample = mask_sample[..., 0]
@@ -79,10 +82,31 @@ def _build_watermark_rgba(watermark, watermark_mask=None) -> Image.Image | None:
 
 
 def _overlay_watermark(base: Image.Image, mark: Image.Image, pos_x: int, pos_y: int) -> Image.Image:
+    return _overlay_marks(base, mark, [(pos_x, pos_y)])
+
+
+def _overlay_marks(base: Image.Image, mark: Image.Image, positions: list[tuple[int, int]]) -> Image.Image:
     base_rgba = base.convert("RGBA")
     canvas = Image.new("RGBA", base_rgba.size, (0, 0, 0, 0))
-    canvas.paste(mark, (pos_x, pos_y), mark)
+    for position in positions:
+        canvas.paste(mark, position, mark)
     return Image.alpha_composite(base_rgba, canvas)
+
+
+def _build_text_rgba(text: str, size: int, color: str) -> Image.Image:
+    font = _font(size)
+    left, top, right, bottom = ImageDraw.Draw(Image.new("L", (1, 1))).multiline_textbbox((0, 0), text, font=font)
+    mark = Image.new("RGBA", (right - left, bottom - top), (0, 0, 0, 0))
+    ImageDraw.Draw(mark).multiline_text((-left, -top), text, font=font, fill=_TEXT_COLORS[color] + (255,))
+    return mark
+
+
+def _tile_positions(
+    base_w: int, base_h: int, mark_w: int, mark_h: int, spacing: int, x_offset: int, y_offset: int
+) -> list[tuple[int, int]]:
+    step_x, step_y = mark_w + spacing, mark_h + spacing
+    start_x, start_y = x_offset % step_x - step_x, y_offset % step_y - step_y
+    return [(x, y) for y in range(start_y, base_h, step_y) for x in range(start_x, base_w, step_x)]
 
 
 class BubbaWatermark(IO.ComfyNode):
@@ -93,18 +117,24 @@ class BubbaWatermark(IO.ComfyNode):
             node_id="BubbaWatermark",
             display_name="Bubba Watermark Overlay",
             category="Bubba Nodes/Image/Overlay",
-            description="Adds a positioned, scaled watermark with optional transparency mask.",
+            description="Adds a positioned, scaled watermark image or text, optionally rotated or tiled across the image.",
             inputs=[
-                IO.Image.Input("watermark"),
-                IO.Boolean.Input("enabled", default=True),
-                IO.Combo.Input("anchor", options=_ANCHOR_POINTS, default="bottom_right"),
+                pipe.Input("pipe", optional=True),
+                IO.Image.Input("watermark", optional=True, tooltip="Watermark image; used instead of text when connected."),
+                IO.Image.Input("image", optional=True),
+                IO.Mask.Input("watermark_mask", optional=True),
                 IO.Float.Input("image_scale", default=1.0, min=0.01, max=10.0, step=0.01),
                 IO.Float.Input("alpha", default=1.0, min=0.0, max=1.0, step=0.01),
                 IO.Int.Input("x_offset", default=0, min=-8192, max=8192),
                 IO.Int.Input("y_offset", default=0, min=-8192, max=8192),
-                pipe.Input("pipe", optional=True),
-                IO.Image.Input("image", optional=True),
-                IO.Mask.Input("watermark_mask", optional=True),
+                IO.Int.Input("text_size", default=48, min=8, max=1024),
+                IO.Int.Input("tile_spacing", default=64, min=0, max=4096),
+                IO.Float.Input("rotation", default=0.0, min=-180.0, max=180.0, step=1.0),
+                IO.Combo.Input("text_color", options=list(_TEXT_COLORS), default="white"),
+                IO.Boolean.Input("tile", default=False, tooltip="Repeat the watermark across the whole image."),
+                IO.Boolean.Input("enabled", default=True),
+                IO.Combo.Input("anchor", options=_ANCHOR_POINTS, default="bottom_right"),
+                IO.String.Input("text", default="", multiline=True),
             ],
             outputs=[pipe.Output("pipe"), IO.Image.Output("image")],
         )
@@ -114,15 +144,35 @@ class BubbaWatermark(IO.ComfyNode):
         return _resolve_anchor_position(anchor, base_w, base_h, mark_w, mark_h)
 
     @classmethod
-    def execute(cls, watermark, enabled, anchor, image_scale, alpha, x_offset, y_offset, pipe=None, image=None, watermark_mask=None):
+    def execute(
+        cls,
+        enabled,
+        anchor,
+        image_scale,
+        alpha,
+        x_offset,
+        y_offset,
+        text="",
+        text_size=48,
+        tile_spacing=64,
+        rotation=0.0,
+        text_color="white",
+        tile=False,
+        pipe=None,
+        image=None,
+        watermark=None,
+        watermark_mask=None,
+    ):
         source_pipe = BubbaPipe.coerce(pipe)
         resolved_image = resolve_pipe_value(image, source_pipe.image, "image")
         if not enabled:
-            return IO.NodeOutput(source_pipe.updated(image=resolved_image), resolved_image)
+            return IO.NodeOutput(pipe_with_edited_image(source_pipe, resolved_image, resolved_image), resolved_image)
 
         mark_pil = _build_watermark_rgba(watermark, watermark_mask=watermark_mask)
+        if mark_pil is None and text.strip():
+            mark_pil = _build_text_rgba(text.strip(), text_size, text_color)
         if mark_pil is None:
-            return IO.NodeOutput(source_pipe.updated(image=resolved_image), resolved_image)
+            return IO.NodeOutput(pipe_with_edited_image(source_pipe, resolved_image, resolved_image), resolved_image)
 
         scale = max(0.01, float(image_scale))
         scaled_w = max(1, int(round(mark_pil.width * scale)))
@@ -130,17 +180,20 @@ class BubbaWatermark(IO.ComfyNode):
         if (scaled_w, scaled_h) != mark_pil.size:
             mark_pil = mark_pil.resize((scaled_w, scaled_h), Image.Resampling.LANCZOS)
         mark_pil = _apply_alpha(mark_pil, alpha)
+        if rotation:
+            mark_pil = mark_pil.rotate(rotation, expand=True, resample=Image.Resampling.BICUBIC)
 
         output = []
         for sample in resolved_image:
             src_pil = tensor_sample_to_pil(sample)
             base_w, base_h = src_pil.size
 
-            anchor_x, anchor_y = _resolve_anchor_position(anchor, base_w, base_h, mark_pil.width, mark_pil.height)
-            pos_x = int(anchor_x + x_offset)
-            pos_y = int(anchor_y + y_offset)
-
-            composed = _overlay_watermark(src_pil, mark_pil, pos_x, pos_y)
+            if tile:
+                positions = _tile_positions(base_w, base_h, mark_pil.width, mark_pil.height, tile_spacing, x_offset, y_offset)
+            else:
+                anchor_x, anchor_y = _resolve_anchor_position(anchor, base_w, base_h, mark_pil.width, mark_pil.height)
+                positions = [(int(anchor_x + x_offset), int(anchor_y + y_offset))]
+            composed = _overlay_marks(src_pil, mark_pil, positions)
 
             output.append(
                 pil_to_tensor_like(
@@ -152,4 +205,4 @@ class BubbaWatermark(IO.ComfyNode):
             )
 
         output_image = torch.stack(output, dim=0)
-        return IO.NodeOutput(source_pipe.updated(image=output_image), output_image)
+        return IO.NodeOutput(pipe_with_edited_image(source_pipe, resolved_image, output_image), output_image)

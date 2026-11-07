@@ -15,13 +15,13 @@ class BubbaPromptCleaner(IO.ComfyNode):
             category="Bubba Nodes/Prompt",
             description="Cleans prompts and optionally encodes conditioning when CLIP is connected.",
             inputs=[
+                pipe.Input("pipe", optional=True),
+                metadata.Input("metadata", optional=True),
+                IO.Clip.Input("clip", optional=True),
                 IO.String.Input("positive_prompt", default="", multiline=True, extra_dict={"bubba.autocomplete": {"group": "positive"}}),
                 IO.String.Input("negative_prompt", default="", multiline=True, extra_dict={"bubba.autocomplete": {"group": "negative"}}),
                 IO.Boolean.Input("cleanup", default=True),
                 IO.Boolean.Input("dedupe", default=True),
-                pipe.Input("pipe", optional=True),
-                metadata.Input("metadata", optional=True),
-                IO.Clip.Input("clip", optional=True),
             ],
             outputs=[
                 pipe.Output("pipe"),

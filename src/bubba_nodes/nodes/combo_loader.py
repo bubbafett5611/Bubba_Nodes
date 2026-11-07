@@ -1,36 +1,13 @@
-import logging
 from comfy_api.latest import IO
 
-from ..compat.core_nodes import checkpoint_names, load_checkpoint, load_clip, load_vae, vae_names
+from ..compat.core_nodes import clip_types, checkpoint_names, load_checkpoint_components, load_clip, load_vae, vae_names
 from ..compat.paths import get_filename_list
 from ..models import BubbaMetadata, BubbaPipe
 from ..utils.checkpointing import checkpoint_display_name
+from ..utils.prompting import apply_clip_skip
 
-
-_CLIP_TYPES = [
-    "stable_diffusion",
-    "stable_cascade",
-    "sd3",
-    "stable_audio",
-    "mochi",
-    "ltxv",
-    "pixart",
-    "cosmos",
-    "lumina2",
-    "wan",
-    "hidream",
-    "chroma",
-    "ace",
-    "omnigen2",
-    "qwen_image",
-    "hunyuan_image",
-    "flux2",
-    "ovis",
-    "longcat_image",
-]
 
 _NONE_SENTINEL = "None (use checkpoint CLIP/VAE)"
-logger = logging.getLogger("bubba_nodes")
 
 
 def _vae_choices():
@@ -58,13 +35,13 @@ class BubbaComboLoader(IO.ComfyNode):
             category="Bubba Nodes/Generation",
             description="Loads a checkpoint with optional external VAE and CLIP overrides.",
             inputs=[
+                pipe.Input("pipe", optional=True),
+                metadata.Input("metadata", optional=True),
                 IO.Combo.Input("ckpt_name", options=checkpoint_names()),
                 IO.Combo.Input("clip_name", options=_clip_choices()),
                 IO.Combo.Input("vae_name", options=_vae_choices()),
-                IO.Combo.Input("clip_type", options=_CLIP_TYPES),
+                IO.Combo.Input("clip_type", options=clip_types()),
                 IO.Int.Input("clip_skip", default=0, min=0, max=24),
-                pipe.Input("pipe", optional=True),
-                metadata.Input("metadata", optional=True),
                 IO.Combo.Input("clip_device", options=["default", "cpu"], default="default", optional=True, advanced=True),
             ],
             outputs=[
@@ -80,35 +57,24 @@ class BubbaComboLoader(IO.ComfyNode):
     @classmethod
     def execute(cls, ckpt_name, clip_name, vae_name, clip_type, clip_skip, pipe=None, metadata=None, clip_device="default"):
         source_pipe = BubbaPipe.coerce(pipe)
-        # --- Checkpoint ---------------------------------------------------------
-        model, ckpt_clip, ckpt_vae = load_checkpoint(ckpt_name)
+        # --- Checkpoint (bundled CLIP/VAE only when not overridden) ---------------
+        override_vae = bool(vae_name and vae_name != _NONE_SENTINEL)
+        override_clip = bool(clip_name and clip_name != _NONE_SENTINEL)
+        model, ckpt_clip, ckpt_vae = load_checkpoint_components(ckpt_name, output_clip=not override_clip, output_vae=not override_vae)
 
-        # --- VAE override -------------------------------------------------------
-        if vae_name and vae_name != _NONE_SENTINEL:
-            vae = load_vae(vae_name)
-        else:
-            vae = ckpt_vae
-
-        # --- CLIP/text-encoder override -----------------------------------------
-        if clip_name and clip_name != _NONE_SENTINEL:
-            clip = load_clip(clip_name, clip_type, clip_device or "default")
-        else:
-            clip = ckpt_clip
+        # --- VAE / CLIP overrides -------------------------------------------------
+        vae = load_vae(vae_name) if override_vae else ckpt_vae
+        clip = load_clip(clip_name, clip_type, clip_device or "default") if override_clip else ckpt_clip
 
         # --- Optional CLIP skip -------------------------------------------------
-        applied_clip_skip = max(0, int(clip_skip or 0))
-        if applied_clip_skip > 0:
-            try:
-                clip = clip.clone()
-                clip.clip_layer(-applied_clip_skip)
-            except Exception as exc:
-                logger.warning("Failed to apply CLIP skip=%s. Using unmodified CLIP. Error: %s", applied_clip_skip, exc)
-                applied_clip_skip = 0
+        clip, applied_clip_skip = apply_clip_skip(clip, clip_skip)
 
         # --- Metadata -----------------------------------------------------------
         updated_metadata = BubbaMetadata.coerce(metadata if metadata is not None else source_pipe.metadata).updated(
             model_name=checkpoint_display_name(ckpt_name),
             clip_skip=applied_clip_skip,
+            vae_name=checkpoint_display_name(vae_name) if override_vae else "",
+            clip_name=checkpoint_display_name(clip_name) if override_clip else "",
         )
         updated_pipe = source_pipe.updated(
             model=model,

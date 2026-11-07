@@ -1,6 +1,8 @@
+import pytest
+
 from src.bubba_nodes.models import BubbaMetadata, BubbaPipe
 from src.bubba_nodes.nodes import BubbaSimplePromptBuilder
-from src.bubba_nodes.utils.prompt_expansion import DEFAULT_WILDCARD_DIR, expand_prompt_text
+from src.bubba_nodes.utils.prompt_expansion import DEFAULT_WILDCARD_DIR, expand_prompt_combinations, expand_prompt_text
 
 
 class _DummyClip:
@@ -25,6 +27,19 @@ def test_inline_choices_are_deterministic_and_field_specific():
     assert first.selections != negative_field.selections
 
 
+def test_inline_choices_can_enumerate_all_combinations():
+    result = expand_prompt_combinations("a {red|blue} dress, {day|night}")
+
+    assert result.combinations == (
+        "a red dress, day",
+        "a red dress, night",
+        "a blue dress, day",
+        "a blue dress, night",
+    )
+    assert result.count == 4
+    assert not result.warnings
+
+
 def test_file_wildcard_selects_non_comment_line_deterministically(tmp_path):
     (tmp_path / "lighting.txt").write_text("# comment\n\nsoft light\nneon light\n", encoding="utf-8")
 
@@ -35,6 +50,34 @@ def test_file_wildcard_selects_non_comment_line_deterministically(tmp_path):
     assert first.resolved_text == second.resolved_text
     assert first.selections[0].kind == "wildcard"
     assert first.selections[0].source == "lighting"
+
+
+def test_file_wildcards_can_enumerate_all_combinations(tmp_path):
+    (tmp_path / "hair.txt").write_text("red hair\ngreen hair\n", encoding="utf-8")
+    (tmp_path / "eyes.txt").write_text("blue eyes\namber eyes\n", encoding="utf-8")
+
+    result = expand_prompt_combinations("__hair__, __eyes__", wildcard_roots=[tmp_path])
+
+    assert result.combinations == (
+        "red hair, blue eyes",
+        "red hair, amber eyes",
+        "green hair, blue eyes",
+        "green hair, amber eyes",
+    )
+
+
+def test_sweep_refuses_combination_explosion_and_reads_wildcards_once(tmp_path, monkeypatch):
+    import src.bubba_nodes.utils.prompt_expansion as expansion
+
+    (tmp_path / "many.txt").write_text("\n".join(f"item {index}" for index in range(30)), encoding="utf-8")
+    reads = []
+    original = expansion._load_wildcard_items
+    monkeypatch.setattr(expansion, "_load_wildcard_items", lambda path: reads.append(path) or original(path))
+
+    assert expand_prompt_combinations("__many__ __many__", wildcard_roots=[tmp_path]).count == 900
+    assert len(reads) == 1
+    with pytest.raises(ValueError, match="exceeds 10,000 combinations"):
+        expand_prompt_combinations("__many__ __many__ __many__", wildcard_roots=[tmp_path])
 
 
 def test_nested_wildcards_and_choices_expand_recursively(tmp_path):
@@ -93,7 +136,7 @@ def test_simple_prompt_builder_expands_before_cleanup_and_dedupe(tmp_path, monke
         True,
         prompt_seed=4,
         clip=_DummyClip(),
-    )
+    ).result[:7]
 
     assert positive_text in {"hero, smile", "hero, grin, smile"}
     assert negative_text == "blurry"
@@ -118,11 +161,82 @@ def test_simple_prompt_builder_inherits_metadata_seed():
 
 
 def test_simple_prompt_builder_prompt_seed_has_after_generate_control():
-    prompt_seed = next(item for item in BubbaSimplePromptBuilder.GET_SCHEMA().inputs if item.id == "prompt_seed")
+    schema = BubbaSimplePromptBuilder.GET_SCHEMA()
+    prompt_seed = next(item for item in schema.inputs if item.id == "prompt_seed")
+    sweep_index = next(item for item in schema.inputs if item.id == "sweep_index")
 
     assert prompt_seed.io_type == "INT"
     assert prompt_seed.control_after_generate is True
     assert prompt_seed.min == -1
+    assert sweep_index.control_after_generate is not True
+
+
+def test_simple_prompt_builder_sweep_mode_selects_combination_by_index():
+    node = BubbaSimplePromptBuilder()
+
+    result = node.execute(
+        "1girl, {red hair|green hair}, {blue eyes|amber eyes}",
+        "{blurry|lowres}",
+        True,
+        True,
+        expansion_mode="Try all combinations",
+        sweep_index=5,
+        clip=_DummyClip(),
+    ).result
+
+    assert result[4] == "1girl, green hair, blue eyes"
+    assert result[5] == "lowres"
+    assert result[7] == 5
+    assert result[8] == 8
+    assert result[9] is False
+    assert "Sweep count: 8" in result[6]
+
+
+def test_simple_prompt_builder_sweep_mode_reports_done_on_last_combination():
+    result = BubbaSimplePromptBuilder.execute(
+        "{red|green}",
+        "{bad|worse}",
+        True,
+        True,
+        expansion_mode="Try all combinations",
+        sweep_index=3,
+        clip=_DummyClip(),
+    ).result
+
+    assert result[4] == "green"
+    assert result[5] == "worse"
+    assert result[7:10] == (3, 4, True)
+
+
+def test_simple_prompt_builder_sweep_wraps_when_enabled():
+    result = BubbaSimplePromptBuilder.execute(
+        "{red|green}",
+        "",
+        True,
+        True,
+        expansion_mode="Try all combinations",
+        sweep_index=3,
+        sweep_wrap=True,
+        clip=_DummyClip(),
+    ).result
+
+    assert result[4] == "green"
+    assert result[7:10] == (1, 2, True)
+
+
+def test_simple_prompt_builder_sweep_rejects_out_of_range_index():
+    import pytest
+
+    with pytest.raises(ValueError, match="outside the 2 available"):
+        BubbaSimplePromptBuilder.execute(
+            "{red|green}",
+            "",
+            True,
+            True,
+            expansion_mode="Try all combinations",
+            sweep_index=2,
+            clip=_DummyClip(),
+        )
 
 
 def test_bundled_sample_wildcards_are_available():
@@ -212,3 +326,14 @@ def test_all_species_wildcard_is_flattened_deduplicated_union():
     result = expand_prompt_text("__species/all_species__", seed=23)
     assert result.resolved_text in source_entries
     assert not result.warnings
+
+
+def test_custom_conflict_pairs_extend_builtin_list(tmp_path, monkeypatch):
+    from src.bubba_nodes.utils import preset_store
+    from src.bubba_nodes.utils.prompt_analysis import find_pair_conflicts
+
+    monkeypatch.setattr(preset_store, "get_user_directory", lambda: tmp_path)
+    assert find_pair_conflicts(["Cat", "dog", "day", "night"]) == ["day <-> night"]
+    (tmp_path / "bubba_nodes").mkdir()
+    (tmp_path / "bubba_nodes" / "prompt_conflicts.json").write_text('{"pairs": [["Cat", "dog"], ["bad"]]}', encoding="utf-8")
+    assert find_pair_conflicts(["cat", "dog", "day", "night"]) == ["day <-> night", "cat <-> dog"]

@@ -1,0 +1,5 @@
+{
+  "1": {"class_type": "EmptyImage", "inputs": {"width": 256, "height": 256, "batch_size": 1, "color": 16711680}},
+  "2": {"class_type": "EmptyImage", "inputs": {"width": 256, "height": 256, "batch_size": 1, "color": 255}},
+  "3": {"class_type": "BubbaImageCompare", "inputs": {"image_a": ["1", 0], "image_b": ["2", 0]}}
+}

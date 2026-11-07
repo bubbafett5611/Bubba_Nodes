@@ -1,26 +1,14 @@
 from __future__ import annotations
 
-import torch
 from comfy_api.latest import IO
 
 from ..compat.core_nodes import checkpoint_names, load_checkpoint
 from ..models import BubbaPipe
+from ..models.pipe import fork_latent
 from ..utils.checkpointing import checkpoint_display_name
 
 
 _NONE_MODEL = "None"
-
-
-def _fork_latent(value):
-    if isinstance(value, torch.Tensor):
-        return value.clone()
-    if isinstance(value, dict):
-        return {key: _fork_latent(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_fork_latent(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_fork_latent(item) for item in value)
-    return value
 
 
 class BubbaModelCompareLoader(IO.ComfyNode):
@@ -70,7 +58,7 @@ class BubbaModelCompareLoader(IO.ComfyNode):
                         model=None,
                         positive=None if replace_clip else source_pipe.positive,
                         negative=None if replace_clip else source_pipe.negative,
-                        latent=_fork_latent(source_pipe.latent),
+                        latent=fork_latent(source_pipe.latent),
                         metadata=source_pipe.metadata.updated(model_name=""),
                     )
                 )
@@ -91,7 +79,7 @@ class BubbaModelCompareLoader(IO.ComfyNode):
                     vae=vae,
                     positive=None if replace_clip else source_pipe.positive,
                     negative=None if replace_clip else source_pipe.negative,
-                    latent=_fork_latent(source_pipe.latent),
+                    latent=fork_latent(source_pipe.latent),
                     metadata=metadata,
                 )
             )

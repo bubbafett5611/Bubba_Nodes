@@ -1,18 +1,20 @@
 import hashlib
+import json
+from pathlib import Path
 from typing import Any
 
-import numpy as np
-from PIL import Image, ImageOps, ImageSequence
+from PIL import Image
 import torch
 from comfy_api.latest import IO
 
 # TODO(new-node): Add a batch directory loader node that emits image, mask, and metadata streams with deterministic ordering.
-# TODO(optimize): Move per-frame numpy->torch conversion to a shared helper that can reuse buffers for same-sized frames.
 
 from ..compat.paths import exists_annotated_filepath, get_annotated_filepath, get_input_directory, input_image_files
-from ..compat.runtime import intermediate_device, intermediate_dtype, pillow_call
+from ..compat.runtime import pillow_call
+from ..compat.core_nodes import load_image_pixels
 
 from ..models import BubbaMetadata, BubbaPipe
+from ..utils.generation_params import parse_a1111_parameters, parse_comfy_prompt
 
 
 class BubbaLoadImageWithMetadata(IO.ComfyNode):
@@ -43,14 +45,6 @@ class BubbaLoadImageWithMetadata(IO.ComfyNode):
     def _call_pillow(func, *args) -> Any:
         return pillow_call(func, *args)
 
-    @staticmethod
-    def _intermediate_dtype():
-        return intermediate_dtype()
-
-    @staticmethod
-    def _intermediate_device():
-        return intermediate_device()
-
     @classmethod
     def _resolve_image_path(cls, image: str) -> str:
         raw = str(image or "").strip()
@@ -65,68 +59,41 @@ class BubbaLoadImageWithMetadata(IO.ComfyNode):
         metadata = BubbaMetadata.from_json(raw_json)
         return (metadata, metadata.to_json(pretty=True))
 
-    @classmethod
-    def _load_open_image(cls, img):
-        metadata, metadata_text = cls._extract_bubba_metadata(getattr(img, "info", {}))
-
-        output_images: list[torch.Tensor] = []
-        output_masks: list[torch.Tensor] = []
-        width = None
-        height = None
-        dtype = cls._intermediate_dtype()
-        device = cls._intermediate_device()
-
-        # TODO(optimize): Add optional max_frames input and early termination for very large animated inputs.
-        for frame in ImageSequence.Iterator(img):
-            frame = cls._call_pillow(ImageOps.exif_transpose, frame)
-
-            if frame.mode == "I":
-                frame = frame.point(lambda i: i * (1 / 255))
-
-            rgb = frame.convert("RGB")
-            if len(output_images) == 0:
-                width, height = rgb.size
-
-            if rgb.size[0] != width or rgb.size[1] != height:
-                continue
-
-            image_np = np.asarray(rgb).astype(np.float32) / 255.0
-            image_tensor = torch.from_numpy(image_np)[None,].to(device=device, dtype=dtype)
-
-            if "A" in frame.getbands():
-                alpha_np = np.asarray(frame.getchannel("A")).astype(np.float32) / 255.0
-                mask_tensor = 1.0 - torch.from_numpy(alpha_np)
-            elif frame.mode == "P" and "transparency" in frame.info:
-                alpha_np = np.asarray(frame.convert("RGBA").getchannel("A")).astype(np.float32) / 255.0
-                mask_tensor = 1.0 - torch.from_numpy(alpha_np)
-            else:
-                mask_tensor = torch.zeros((rgb.size[1], rgb.size[0]), dtype=torch.float32, device="cpu")
-
-            output_images.append(image_tensor)
-            output_masks.append(mask_tensor.unsqueeze(0).to(device=device, dtype=dtype))
-
-            if img.format == "MPO":
-                break
-
-        if not output_images:
-            raise ValueError("Bubba Load Image could not read any compatible image frames.")
-
-        if len(output_images) > 1:
-            output_image = torch.cat(output_images, dim=0)
-            output_mask = torch.cat(output_masks, dim=0)
-        else:
-            output_image = output_images[0]
-            output_mask = output_masks[0]
-
-        pipe = BubbaPipe(image=output_image, mask=output_mask, metadata=metadata)
-        return IO.NodeOutput(pipe, output_image, output_mask, metadata, metadata_text)
+    @staticmethod
+    def _extract_foreign_metadata(image_info: dict) -> BubbaMetadata:
+        parameters = str(image_info.get("parameters", "") or "").strip()
+        if parameters:
+            return parse_a1111_parameters(parameters)
+        return parse_comfy_prompt(image_info.get("prompt", ""))
 
     @classmethod
     def execute(cls, image):
         image_path = cls._resolve_image_path(image)
         try:
-            with cls._call_pillow(Image.open, image_path) as img:
-                return cls._load_open_image(img)
+            pixels, mask = load_image_pixels(image)
+            if tuple(mask.shape[-2:]) != tuple(pixels.shape[1:3]) and not torch.any(mask):
+                mask = torch.zeros(pixels.shape[:3], device=pixels.device, dtype=pixels.dtype)
+            metadata = BubbaMetadata()
+            embedded = False
+            foreign = BubbaMetadata()
+            try:
+                with cls._call_pillow(Image.open, image_path) as img:
+                    embedded = bool(img.info.get("bubba_metadata"))
+                    metadata, _ = cls._extract_bubba_metadata(img.info)
+                    if not embedded:
+                        foreign = cls._extract_foreign_metadata(img.info)
+            except (OSError, ValueError):
+                # EXR is decoded by core; Pillow may not recognize the container.
+                pass
+            sidecar = Path(image_path).with_suffix(".bubba.json")
+            if not embedded and sidecar.exists():
+                if sidecar.stat().st_size > 1024 * 1024:
+                    raise ValueError("Bubba metadata sidecar exceeds 1 MiB.")
+                metadata = BubbaMetadata.coerce(json.loads(sidecar.read_text(encoding="utf-8")))
+            elif not embedded:
+                metadata = foreign
+            pipe = BubbaPipe(image=pixels, mask=mask, metadata=metadata)
+            return IO.NodeOutput(pipe, pixels, mask, metadata, metadata.to_json(pretty=True))
         except ValueError:
             raise
         except Exception as error:
@@ -142,6 +109,11 @@ class BubbaLoadImageWithMetadata(IO.ComfyNode):
                 if not chunk:
                     break
                 digest.update(chunk)
+        sidecar = Path(image_path).with_suffix(".bubba.json")
+        if sidecar.exists():
+            if sidecar.stat().st_size > 1024 * 1024:
+                raise ValueError("Bubba metadata sidecar exceeds 1 MiB.")
+            digest.update(sidecar.read_bytes())
         return digest.digest().hex()
 
     @classmethod

@@ -566,7 +566,7 @@ async function showPreviewForEntry(entryElement) {
 
 	const requestToken = ++previewRequestToken;
 	const previewUrl = await getResolvedPreviewUrl(loraPath);
-	if (requestToken !== previewRequestToken) return;
+	if (requestToken !== previewRequestToken || !entryElement.isConnected) return;
 	if (!previewUrl) {
 		markEntryPreviewState(entryElement, false);
 		const fallbackLabel = candidates[0].split("/").pop() || candidates[0];
@@ -1064,9 +1064,10 @@ function installLoraTieredMenus() {
 			if (!TARGET_NODE_CLASSES.has(nodeData?.name)) return;
 			const originalOnNodeCreated = nodeType.prototype.onNodeCreated;
 			nodeType.prototype.onNodeCreated = function onNodeCreatedWithTreeMenu() {
-				return typeof originalOnNodeCreated === "function"
+				const result = typeof originalOnNodeCreated === "function"
 					? originalOnNodeCreated.apply(this, arguments)
 					: undefined;
+				return result;
 			};
 		},
 	});

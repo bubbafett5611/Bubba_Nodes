@@ -132,20 +132,111 @@
       }
     ]
   },
-  "BubbaFilename": {
-    "display_name": "Bubba Filename Builder",
+  "BubbaPipeSwitch": {
+    "display_name": "Bubba Pipe Switch",
+    "category": "Bubba Nodes/Pipe",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "pipe_b",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "use_b",
+        "type": "BOOLEAN",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      }
+    ]
+  },
+  "BubbaSeedControl": {
+    "display_name": "Bubba Seed Control",
     "category": "Bubba Nodes/Workflow",
     "inputs": [
       {
-        "name": "character_name",
-        "type": "STRING",
+        "name": "seed",
+        "type": "INT",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "seed",
+        "type": "INT"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaSamplerControls": {
+    "display_name": "Bubba Sampler Controls",
+    "category": "Bubba Nodes/Workflow",
+    "inputs": [
+      {
+        "name": "steps",
+        "type": "INT",
         "optional": false
       },
       {
-        "name": "scene_name",
-        "type": "STRING",
+        "name": "cfg",
+        "type": "FLOAT",
         "optional": false
       },
+      {
+        "name": "sampler_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "scheduler",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "denoise",
+        "type": "FLOAT",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "steps",
+        "type": "INT"
+      },
+      {
+        "name": "cfg",
+        "type": "FLOAT"
+      },
+      {
+        "name": "sampler_name",
+        "type": "COMBO"
+      },
+      {
+        "name": "scheduler",
+        "type": "COMBO"
+      },
+      {
+        "name": "denoise",
+        "type": "FLOAT"
+      }
+    ]
+  },
+  "BubbaSamplerPreset": {
+    "display_name": "Bubba Sampler Preset",
+    "category": "Bubba Nodes/Workflow",
+    "inputs": [
       {
         "name": "pipe",
         "type": "BUBBA_PIPE",
@@ -155,6 +246,102 @@
         "name": "metadata",
         "type": "BUBBA_METADATA",
         "optional": true
+      },
+      {
+        "name": "name",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "seed",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "steps",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "cfg",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "sampler_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "scheduler",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "denoise",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "mode",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "seed",
+        "type": "INT"
+      },
+      {
+        "name": "steps",
+        "type": "INT"
+      },
+      {
+        "name": "cfg",
+        "type": "FLOAT"
+      },
+      {
+        "name": "sampler_name",
+        "type": "COMBO"
+      },
+      {
+        "name": "scheduler",
+        "type": "COMBO"
+      },
+      {
+        "name": "denoise",
+        "type": "FLOAT"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaFilename": {
+    "display_name": "Bubba Filename Builder",
+    "category": "Bubba Nodes/Workflow",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "character_name",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "scene_name",
+        "type": "STRING",
+        "optional": false
       }
     ],
     "outputs": [
@@ -177,14 +364,14 @@
     "category": "Bubba Nodes/Generation",
     "inputs": [
       {
-        "name": "size",
-        "type": "COMBO",
-        "optional": false
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
       },
       {
-        "name": "invert_aspect_ratio",
-        "type": "BOOLEAN",
-        "optional": false
+        "name": "model",
+        "type": "MODEL",
+        "optional": true
       },
       {
         "name": "batch_size",
@@ -192,9 +379,19 @@
         "optional": false
       },
       {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
+        "name": "size",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "latent_mode",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "invert_aspect_ratio",
+        "type": "BOOLEAN",
+        "optional": false
       }
     ],
     "outputs": [
@@ -221,11 +418,6 @@
     "category": "Bubba Nodes/Generation",
     "inputs": [
       {
-        "name": "ckpt_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
         "name": "pipe",
         "type": "BUBBA_PIPE",
         "optional": true
@@ -234,6 +426,11 @@
         "name": "metadata",
         "type": "BUBBA_METADATA",
         "optional": true
+      },
+      {
+        "name": "ckpt_name",
+        "type": "COMBO",
+        "optional": false
       }
     ],
     "outputs": [
@@ -268,6 +465,16 @@
     "category": "Bubba Nodes/Generation",
     "inputs": [
       {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
         "name": "ckpt_name",
         "type": "COMBO",
         "optional": false
@@ -291,16 +498,6 @@
         "name": "clip_skip",
         "type": "INT",
         "optional": false
-      },
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
       },
       {
         "name": "clip_device",
@@ -335,10 +532,324 @@
       }
     ]
   },
+  "BubbaDiffusionModelLoader": {
+    "display_name": "Bubba Diffusion Model Loader",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "diffusion_model_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "weight_dtype",
+        "type": "COMBO",
+        "optional": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "model",
+        "type": "MODEL"
+      },
+      {
+        "name": "diffusion_model_name",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaDiffusionComboLoader": {
+    "display_name": "Bubba Diffusion Combo Loader",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "diffusion_model_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "clip_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "vae_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "weight_dtype",
+        "type": "COMBO",
+        "optional": true
+      },
+      {
+        "name": "clip_type",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "clip_skip",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "clip_device",
+        "type": "COMBO",
+        "optional": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "model",
+        "type": "MODEL"
+      },
+      {
+        "name": "clip",
+        "type": "CLIP"
+      },
+      {
+        "name": "vae",
+        "type": "VAE"
+      },
+      {
+        "name": "diffusion_model_name",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaDiffusionModelCompareLoader": {
+    "display_name": "Bubba Diffusion Model Compare Loader",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "weight_dtype",
+        "type": "COMBO",
+        "optional": true
+      },
+      {
+        "name": "model_1",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "model_2",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "model_3",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "model_4",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe_1",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "pipe_2",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "pipe_3",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "pipe_4",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaModelCompareLoader": {
+    "display_name": "Bubba Model Compare Loader",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "model_1",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "model_2",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "model_3",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "model_4",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "replace_clip",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "replace_vae",
+        "type": "BOOLEAN",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe_1",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "pipe_2",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "pipe_3",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "pipe_4",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaModelComponentsOverride": {
+    "display_name": "Bubba Model Components Override",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": false
+      },
+      {
+        "name": "clip_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "vae_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "clip_type",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "clip_skip",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "clip_device",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "model",
+        "type": "MODEL"
+      },
+      {
+        "name": "clip",
+        "type": "CLIP"
+      },
+      {
+        "name": "vae",
+        "type": "VAE"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
   "BubbaCheckpointMerge": {
     "display_name": "Bubba Checkpoint Merge",
     "category": "Bubba Nodes/Merge",
     "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
       {
         "name": "checkpoint_a",
         "type": "COMBO",
@@ -353,16 +864,6 @@
         "name": "ratio",
         "type": "FLOAT",
         "optional": false
-      },
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
       }
     ],
     "outputs": [
@@ -405,6 +906,16 @@
     "category": "Bubba Nodes/Merge",
     "inputs": [
       {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
         "name": "checkpoint_a",
         "type": "COMBO",
         "optional": false
@@ -423,16 +934,6 @@
         "name": "strength",
         "type": "FLOAT",
         "optional": false
-      },
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
       }
     ],
     "outputs": [
@@ -475,13 +976,13 @@
     "category": "Bubba Nodes/Merge",
     "inputs": [
       {
-        "name": "checkpoint_merge",
-        "type": "BUBBA_CHECKPOINT_MERGE",
+        "name": "filename_prefix",
+        "type": "STRING",
         "optional": false
       },
       {
-        "name": "filename_prefix",
-        "type": "STRING",
+        "name": "checkpoint_merge",
+        "type": "BUBBA_CHECKPOINT_MERGE",
         "optional": false
       },
       {
@@ -588,31 +1089,6 @@
     "category": "Bubba Nodes/Merge",
     "inputs": [
       {
-        "name": "test_case",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "custom_positive",
-        "type": "STRING",
-        "optional": false
-      },
-      {
-        "name": "custom_negative",
-        "type": "STRING",
-        "optional": false
-      },
-      {
-        "name": "append_custom_text",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "cleanup",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
         "name": "pipe",
         "type": "BUBBA_PIPE",
         "optional": true
@@ -631,6 +1107,31 @@
         "name": "checkpoint_merge",
         "type": "BUBBA_CHECKPOINT_MERGE",
         "optional": true
+      },
+      {
+        "name": "custom_positive",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "custom_negative",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "test_case",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "append_custom_text",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "cleanup",
+        "type": "BOOLEAN",
+        "optional": false
       }
     ],
     "outputs": [
@@ -673,21 +1174,6 @@
     "category": "Bubba Nodes/Generation",
     "inputs": [
       {
-        "name": "lora_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "strength_model",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "strength_clip",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
         "name": "pipe",
         "type": "BUBBA_PIPE",
         "optional": true
@@ -706,6 +1192,21 @@
         "name": "clip",
         "type": "CLIP",
         "optional": true
+      },
+      {
+        "name": "lora_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "strength_model",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "strength_clip",
+        "type": "FLOAT",
+        "optional": false
       }
     ],
     "outputs": [
@@ -736,126 +1237,6 @@
     "category": "Bubba Nodes/Generation",
     "inputs": [
       {
-        "name": "lora_1_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "lora_1_strength_model",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_1_strength_clip",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_1_enabled",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "lora_2_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "lora_2_strength_model",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_2_strength_clip",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_2_enabled",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "lora_3_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "lora_3_strength_model",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_3_strength_clip",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_3_enabled",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "lora_4_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "lora_4_strength_model",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_4_strength_clip",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_4_enabled",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "lora_5_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "lora_5_strength_model",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_5_strength_clip",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_5_enabled",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "lora_6_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "lora_6_strength_model",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_6_strength_clip",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "lora_6_enabled",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
         "name": "pipe",
         "type": "BUBBA_PIPE",
         "optional": true
@@ -874,6 +1255,126 @@
         "name": "clip",
         "type": "CLIP",
         "optional": true
+      },
+      {
+        "name": "lora_1_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "lora_2_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "lora_3_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "lora_4_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "lora_5_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "lora_6_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "lora_1_strength_model",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_1_strength_clip",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_2_strength_model",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_2_strength_clip",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_3_strength_model",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_3_strength_clip",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_4_strength_model",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_4_strength_clip",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_5_strength_model",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_5_strength_clip",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_6_strength_model",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_6_strength_clip",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "lora_1_enabled",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "lora_2_enabled",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "lora_3_enabled",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "lora_4_enabled",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "lora_5_enabled",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "lora_6_enabled",
+        "type": "BOOLEAN",
+        "optional": false
       }
     ],
     "outputs": [
@@ -903,25 +1404,64 @@
       }
     ]
   },
+  "BubbaPipeTextEncode": {
+    "display_name": "Bubba Pipe Text Encode",
+    "category": "Bubba Nodes/Prompt",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "clip",
+        "type": "CLIP",
+        "optional": true
+      },
+      {
+        "name": "positive_prompt",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "negative_prompt",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "clip_skip",
+        "type": "INT",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "positive",
+        "type": "CONDITIONING"
+      },
+      {
+        "name": "negative",
+        "type": "CONDITIONING"
+      }
+    ]
+  },
   "BubbaConditioningMultiply": {
     "display_name": "Bubba Conditioning Multiply",
     "category": "Bubba Nodes/Generation",
     "inputs": [
-      {
-        "name": "positive_strength",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "negative_strength",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "mode",
-        "type": "COMBO",
-        "optional": false
-      },
       {
         "name": "pipe",
         "type": "BUBBA_PIPE",
@@ -941,6 +1481,21 @@
         "name": "negative",
         "type": "CONDITIONING",
         "optional": true
+      },
+      {
+        "name": "positive_strength",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "negative_strength",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "mode",
+        "type": "COMBO",
+        "optional": false
       }
     ],
     "outputs": [
@@ -966,47 +1521,147 @@
       }
     ]
   },
-  "BubbaKSampler": {
-    "display_name": "Bubba KSampler",
+  "BubbaConditioningOps": {
+    "display_name": "Bubba Conditioning Ops",
     "category": "Bubba Nodes/Generation",
     "inputs": [
-      {
-        "name": "seed",
-        "type": "INT",
-        "optional": false
-      },
-      {
-        "name": "steps",
-        "type": "INT",
-        "optional": false
-      },
-      {
-        "name": "cfg",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "sampler_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "scheduler",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "denoise",
-        "type": "FLOAT",
-        "optional": false
-      },
       {
         "name": "pipe",
         "type": "BUBBA_PIPE",
         "optional": true
       },
       {
-        "name": "latent_image",
+        "name": "positive",
+        "type": "CONDITIONING",
+        "optional": true
+      },
+      {
+        "name": "negative",
+        "type": "CONDITIONING",
+        "optional": true
+      },
+      {
+        "name": "extra",
+        "type": "CONDITIONING",
+        "optional": true
+      },
+      {
+        "name": "width",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "height",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "x",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "y",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "strength",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "target",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "mode",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "positive",
+        "type": "CONDITIONING"
+      },
+      {
+        "name": "negative",
+        "type": "CONDITIONING"
+      }
+    ]
+  },
+  "BubbaVAEEncode": {
+    "display_name": "Bubba VAE Encode",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "mask",
+        "type": "MASK",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "vae",
+        "type": "VAE",
+        "optional": true
+      },
+      {
+        "name": "tile_size",
+        "type": "INT",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "latent",
+        "type": "LATENT"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      }
+    ]
+  },
+  "BubbaKSampler": {
+    "display_name": "Bubba KSampler",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "mask",
+        "type": "MASK",
+        "optional": true
+      },
+      {
+        "name": "latent",
         "type": "LATENT",
         "optional": true
       },
@@ -1034,79 +1689,6 @@
         "name": "negative",
         "type": "CONDITIONING",
         "optional": true
-      }
-    ],
-    "outputs": [
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE"
-      },
-      {
-        "name": "image",
-        "type": "IMAGE"
-      },
-      {
-        "name": "latent",
-        "type": "LATENT"
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA"
-      },
-      {
-        "name": "info",
-        "type": "STRING"
-      }
-    ]
-  },
-  "BubbaDetailer": {
-    "display_name": "Bubba Detailer",
-    "category": "Bubba Nodes/Generation",
-    "inputs": [
-      {
-        "name": "detector_model_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "confidence",
-        "type": "FLOAT",
-        "optional": false
-      },
-      {
-        "name": "mask_dilation",
-        "type": "INT",
-        "optional": false
-      },
-      {
-        "name": "mask_blur",
-        "type": "INT",
-        "optional": false
-      },
-      {
-        "name": "inpaint_padding",
-        "type": "INT",
-        "optional": false
-      },
-      {
-        "name": "force_square_crop",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "guide_size",
-        "type": "INT",
-        "optional": false
-      },
-      {
-        "name": "guide_size_for",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "max_size",
-        "type": "INT",
-        "optional": false
       },
       {
         "name": "seed",
@@ -1139,10 +1721,206 @@
         "optional": false
       },
       {
-        "name": "max_detections",
+        "name": "start_step",
         "type": "INT",
         "optional": false
       },
+      {
+        "name": "end_step",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "add_noise",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "return_leftover_noise",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "use_mask",
+        "type": "BOOLEAN",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "latent",
+        "type": "LATENT"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaHiresFix": {
+    "display_name": "Bubba Hires Fix",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "latent",
+        "type": "LATENT",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "model",
+        "type": "MODEL",
+        "optional": true
+      },
+      {
+        "name": "vae",
+        "type": "VAE",
+        "optional": true
+      },
+      {
+        "name": "positive",
+        "type": "CONDITIONING",
+        "optional": true
+      },
+      {
+        "name": "negative",
+        "type": "CONDITIONING",
+        "optional": true
+      },
+      {
+        "name": "seed",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "steps",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "cfg",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "sampler_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "scheduler",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "denoise",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "scale_by",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "upscale_method",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "latent",
+        "type": "LATENT"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaVAEDecode": {
+    "display_name": "Bubba VAE Decode",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "latent",
+        "type": "LATENT",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "vae",
+        "type": "VAE",
+        "optional": true
+      },
+      {
+        "name": "tile_size",
+        "type": "INT",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      }
+    ]
+  },
+  "BubbaDetailer": {
+    "display_name": "Bubba Detailer",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
       {
         "name": "pipe",
         "type": "BUBBA_PIPE",
@@ -1151,6 +1929,11 @@
       {
         "name": "image",
         "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "mask",
+        "type": "MASK",
         "optional": true
       },
       {
@@ -1189,11 +1972,6 @@
         "optional": true
       },
       {
-        "name": "detail_negative",
-        "type": "STRING",
-        "optional": true
-      },
-      {
         "name": "include_labels",
         "type": "STRING",
         "optional": true
@@ -1204,7 +1982,102 @@
         "optional": true
       },
       {
+        "name": "label_denoise",
+        "type": "STRING",
+        "optional": true
+      },
+      {
+        "name": "detail_negative",
+        "type": "STRING",
+        "optional": true
+      },
+      {
+        "name": "seed",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "steps",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "cfg",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "sampler_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "scheduler",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "denoise",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "detector_model_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "confidence",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "mask_dilation",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "mask_blur",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "inpaint_padding",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "guide_size",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "max_size",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "max_detections",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "force_square_crop",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "guide_size_for",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
         "name": "inpaint_model",
+        "type": "BOOLEAN",
+        "optional": true
+      },
+      {
+        "name": "use_mask",
         "type": "BOOLEAN",
         "optional": true
       }
@@ -1236,6 +2109,21 @@
     "display_name": "Bubba Character Prompt Builder",
     "category": "Bubba Nodes/Prompt",
     "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "clip",
+        "type": "CLIP",
+        "optional": true
+      },
       {
         "name": "appearance",
         "type": "STRING",
@@ -1295,21 +2183,6 @@
         "name": "dedupe",
         "type": "BOOLEAN",
         "optional": false
-      },
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
-      },
-      {
-        "name": "clip",
-        "type": "CLIP",
-        "optional": true
       }
     ],
     "outputs": [
@@ -1344,31 +2217,6 @@
     "category": "Bubba Nodes/Prompt",
     "inputs": [
       {
-        "name": "positive",
-        "type": "STRING",
-        "optional": false
-      },
-      {
-        "name": "negative",
-        "type": "STRING",
-        "optional": false
-      },
-      {
-        "name": "cleanup",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "dedupe",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "prompt_seed",
-        "type": "INT",
-        "optional": false
-      },
-      {
         "name": "pipe",
         "type": "BUBBA_PIPE",
         "optional": true
@@ -1382,6 +2230,56 @@
         "name": "clip",
         "type": "CLIP",
         "optional": true
+      },
+      {
+        "name": "positive",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "negative",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "prompt_seed",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "expansion_mode",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "sweep_index",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "cleanup",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "dedupe",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "queue_next_until_done",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "show_sweep_confirmation",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "sweep_wrap",
+        "type": "BOOLEAN",
+        "optional": false
       }
     ],
     "outputs": [
@@ -1412,6 +2310,76 @@
       {
         "name": "expansion_report",
         "type": "STRING"
+      },
+      {
+        "name": "sweep_index",
+        "type": "INT"
+      },
+      {
+        "name": "sweep_count",
+        "type": "INT"
+      },
+      {
+        "name": "sweep_done",
+        "type": "BOOLEAN"
+      }
+    ]
+  },
+  "BubbaPromptPreset": {
+    "display_name": "Bubba Prompt Preset",
+    "category": "Bubba Nodes/Prompt",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "positive_prompt",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "negative_prompt",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "mode",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "positive_prompt",
+        "type": "STRING"
+      },
+      {
+        "name": "negative_prompt",
+        "type": "STRING"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
       }
     ]
   },
@@ -1420,9 +2388,19 @@
     "category": "Bubba Nodes/Prompt",
     "inputs": [
       {
-        "name": "seed",
-        "type": "INT",
-        "optional": false
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "clip",
+        "type": "CLIP",
+        "optional": true
       },
       {
         "name": "prefix_text",
@@ -1440,18 +2418,8 @@
         "optional": false
       },
       {
-        "name": "cleanup",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "dedupe",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "remove_category_underscores",
-        "type": "BOOLEAN",
+        "name": "seed",
+        "type": "INT",
         "optional": false
       },
       {
@@ -1560,19 +2528,19 @@
         "optional": false
       },
       {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
+        "name": "cleanup",
+        "type": "BOOLEAN",
+        "optional": false
       },
       {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
+        "name": "dedupe",
+        "type": "BOOLEAN",
+        "optional": false
       },
       {
-        "name": "clip",
-        "type": "CLIP",
-        "optional": true
+        "name": "remove_category_underscores",
+        "type": "BOOLEAN",
+        "optional": false
       }
     ],
     "outputs": [
@@ -1611,6 +2579,21 @@
     "category": "Bubba Nodes/Prompt",
     "inputs": [
       {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "clip",
+        "type": "CLIP",
+        "optional": true
+      },
+      {
         "name": "positive_prompt",
         "type": "STRING",
         "optional": false
@@ -1629,21 +2612,6 @@
         "name": "dedupe",
         "type": "BOOLEAN",
         "optional": false
-      },
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
-      },
-      {
-        "name": "clip",
-        "type": "CLIP",
-        "optional": true
       }
     ],
     "outputs": [
@@ -1703,12 +2671,83 @@
         "type": "STRING"
       },
       {
-        "name": "conflict_warnings",
+        "name": "formatted_preview",
         "type": "STRING"
       },
       {
-        "name": "formatted_preview",
+        "name": "conflict_warnings",
         "type": "STRING"
+      }
+    ]
+  },
+  "BubbaMetadataEdit": {
+    "display_name": "Bubba Metadata Edit",
+    "category": "Bubba Nodes/Metadata",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "notes",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "save_prefix",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "seed",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "model_name",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "vae_name",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "clip_name",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "notes_mode",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "clear_loras",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "clear_generation",
+        "type": "BOOLEAN",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
       }
     ]
   },
@@ -1751,25 +2790,151 @@
       }
     ]
   },
-  "BubbaUpscaler": {
-    "display_name": "Bubba Upscaler (ESRGAN)",
+  "BubbaImageResize": {
+    "display_name": "Bubba Image Resize",
     "category": "Bubba Nodes/Image",
     "inputs": [
       {
-        "name": "upscale_model_name",
-        "type": "COMBO",
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "mask",
+        "type": "MASK",
+        "optional": true
+      },
+      {
+        "name": "width",
+        "type": "INT",
         "optional": false
       },
       {
-        "name": "scale_by",
+        "name": "height",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "scale",
         "type": "FLOAT",
         "optional": false
       },
       {
-        "name": "resize_method",
+        "name": "method",
         "type": "COMBO",
         "optional": false
       },
+      {
+        "name": "mode",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "mask",
+        "type": "MASK"
+      }
+    ]
+  },
+  "BubbaImageBatchSelect": {
+    "display_name": "Bubba Image Batch Select",
+    "category": "Bubba Nodes/Image",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "mask",
+        "type": "MASK",
+        "optional": true
+      },
+      {
+        "name": "index",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "count",
+        "type": "INT",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "mask",
+        "type": "MASK"
+      }
+    ]
+  },
+  "BubbaMaskOps": {
+    "display_name": "Bubba Mask Ops",
+    "category": "Bubba Nodes/Image",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "mask",
+        "type": "MASK",
+        "optional": true
+      },
+      {
+        "name": "amount",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "mode",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "mask",
+        "type": "MASK"
+      }
+    ]
+  },
+  "BubbaUpscaler": {
+    "display_name": "Bubba Upscaler (ESRGAN)",
+    "category": "Bubba Nodes/Image",
+    "inputs": [
       {
         "name": "pipe",
         "type": "BUBBA_PIPE",
@@ -1784,6 +2949,21 @@
         "name": "metadata",
         "type": "BUBBA_METADATA",
         "optional": true
+      },
+      {
+        "name": "upscale_model_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "scale_by",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "resize_method",
+        "type": "COMBO",
+        "optional": false
       }
     ],
     "outputs": [
@@ -1805,6 +2985,46 @@
     "display_name": "Bubba Tiled KSampler Upscaler (Seam Fix)",
     "category": "Bubba Nodes/Image",
     "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "latent",
+        "type": "LATENT",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
+        "name": "model",
+        "type": "MODEL",
+        "optional": true
+      },
+      {
+        "name": "vae",
+        "type": "VAE",
+        "optional": true
+      },
+      {
+        "name": "positive",
+        "type": "CONDITIONING",
+        "optional": true
+      },
+      {
+        "name": "negative",
+        "type": "CONDITIONING",
+        "optional": true
+      },
       {
         "name": "seed",
         "type": "INT",
@@ -1836,6 +3056,16 @@
         "optional": false
       },
       {
+        "name": "scale_by",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "upscale_model_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
         "name": "tile_width",
         "type": "INT",
         "optional": false
@@ -1843,11 +3073,6 @@
       {
         "name": "tile_height",
         "type": "INT",
-        "optional": false
-      },
-      {
-        "name": "scale_by",
-        "type": "FLOAT",
         "optional": false
       },
       {
@@ -1894,51 +3119,6 @@
         "name": "seam_fix_padding",
         "type": "INT",
         "optional": false
-      },
-      {
-        "name": "upscale_model_name",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
-      },
-      {
-        "name": "image",
-        "type": "IMAGE",
-        "optional": true
-      },
-      {
-        "name": "latent",
-        "type": "LATENT",
-        "optional": true
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
-      },
-      {
-        "name": "model",
-        "type": "MODEL",
-        "optional": true
-      },
-      {
-        "name": "vae",
-        "type": "VAE",
-        "optional": true
-      },
-      {
-        "name": "positive",
-        "type": "CONDITIONING",
-        "optional": true
-      },
-      {
-        "name": "negative",
-        "type": "CONDITIONING",
-        "optional": true
       }
     ],
     "outputs": [
@@ -1987,9 +3167,511 @@
         "name": "image_b",
         "type": "IMAGE",
         "optional": true
+      },
+      {
+        "name": "compare_view",
+        "type": "IMAGECOMPARE",
+        "optional": false
       }
     ],
     "outputs": []
+  },
+  "BubbaImageColorSpace": {
+    "display_name": "Bubba Image Color Space",
+    "category": "Bubba Nodes/Image",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "source",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "destination",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      }
+    ]
+  },
+  "BubbaPixelArtCleanup": {
+    "display_name": "Bubba Pixel Art Cleanup",
+    "category": "Bubba Nodes/Image/Pixel Art",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "output_scale",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "pixel_size",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "colors",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "grid_mode",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "offset_x",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "offset_y",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "reduce_colors",
+        "type": "BOOLEAN",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaPaletteExtract": {
+    "display_name": "Bubba Palette Extract",
+    "category": "Bubba Nodes/Image/Pixel Art",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "colors",
+        "type": "INT",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "swatches",
+        "type": "IMAGE"
+      },
+      {
+        "name": "palette",
+        "type": "BUBBA_PALETTE"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaPaletteApply": {
+    "display_name": "Bubba Palette Apply",
+    "category": "Bubba Nodes/Image/Pixel Art",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "palette",
+        "type": "BUBBA_PALETTE",
+        "optional": false
+      },
+      {
+        "name": "strength",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "dither",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaDitherPattern": {
+    "display_name": "Bubba Dither Pattern",
+    "category": "Bubba Nodes/Image/Pixel Art",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "custom_pattern",
+        "type": "MASK",
+        "optional": true
+      },
+      {
+        "name": "palette",
+        "type": "BUBBA_PALETTE",
+        "optional": true
+      },
+      {
+        "name": "pattern_scale",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "amount",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "pattern",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "pattern_size",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "levels",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "mode",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "method",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "colors",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "grayscale",
+        "type": "BOOLEAN",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaModelCompareSheet": {
+    "display_name": "Bubba Model Compare Sheet",
+    "category": "Bubba Nodes/Image",
+    "inputs": [
+      {
+        "name": "pipe_1",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "pipe_2",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "pipe_3",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "pipe_4",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image_1",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "image_2",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "image_3",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "image_4",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "batch_index",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "fit_mode",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "gap",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "font_size",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "layout",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "background",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "label_position",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaXYSweep": {
+    "display_name": "Bubba XY Sweep",
+    "category": "Bubba Nodes/Generation",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "latent",
+        "type": "LATENT",
+        "optional": true
+      },
+      {
+        "name": "model",
+        "type": "MODEL",
+        "optional": true
+      },
+      {
+        "name": "vae",
+        "type": "VAE",
+        "optional": true
+      },
+      {
+        "name": "positive",
+        "type": "CONDITIONING",
+        "optional": true
+      },
+      {
+        "name": "negative",
+        "type": "CONDITIONING",
+        "optional": true
+      },
+      {
+        "name": "seed",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "steps",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "cfg",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "sampler_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "scheduler",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "denoise",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "sweep_lora",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "x_axis",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "x_values",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "y_axis",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "y_values",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "gap",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "font_size",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "background",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "cells",
+        "type": "IMAGE"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
   },
   "BubbaLoadImageWithMetadata": {
     "display_name": "Bubba Load Image (With Metadata)",
@@ -2024,13 +3706,85 @@
       }
     ]
   },
+  "BubbaLoadImageFolder": {
+    "display_name": "Bubba Load Image Folder",
+    "category": "Bubba Nodes/Image/Load",
+    "inputs": [
+      {
+        "name": "folder",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "index",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "sort",
+        "type": "COMBO",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "image",
+        "type": "IMAGE"
+      },
+      {
+        "name": "mask",
+        "type": "MASK"
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
+      },
+      {
+        "name": "filename",
+        "type": "STRING"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
   "BubbaSaveImage": {
     "display_name": "Bubba Save Image",
     "category": "Bubba Nodes/Image/Save",
     "inputs": [
       {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
+      },
+      {
         "name": "save_prefix",
         "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "file_format",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "bit_depth",
+        "type": "COMBO",
         "optional": false
       },
       {
@@ -2049,19 +3803,9 @@
         "optional": false
       },
       {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
-      },
-      {
-        "name": "images",
-        "type": "IMAGE",
-        "optional": true
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
+        "name": "color_space",
+        "type": "COMBO",
+        "optional": false
       }
     ],
     "outputs": [
@@ -2083,14 +3827,74 @@
       }
     ]
   },
+  "BubbaSaveModelPreview": {
+    "display_name": "Bubba Save Model Preview",
+    "category": "Bubba Nodes/Image/Save",
+    "inputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "ckpt_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "diffusion_model_name",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "model_folder",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "overwrite_current",
+        "type": "BOOLEAN",
+        "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
+      },
+      {
+        "name": "preview_path",
+        "type": "STRING"
+      },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
   "BubbaDiscordWebhook": {
     "display_name": "Bubba Discord Webhook",
     "category": "Bubba Nodes/Image/Send",
     "inputs": [
       {
-        "name": "enabled",
-        "type": "BOOLEAN",
-        "optional": false
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
+      },
+      {
+        "name": "metadata",
+        "type": "BUBBA_METADATA",
+        "optional": true
       },
       {
         "name": "webhook_profile",
@@ -2100,6 +3904,16 @@
       {
         "name": "message",
         "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "image_format",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "enabled",
+        "type": "BOOLEAN",
         "optional": false
       },
       {
@@ -2126,19 +3940,34 @@
         "name": "include_loras",
         "type": "BOOLEAN",
         "optional": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pipe",
+        "type": "BUBBA_PIPE"
       },
       {
-        "name": "image_format",
-        "type": "COMBO",
-        "optional": false
+        "name": "metadata",
+        "type": "BUBBA_METADATA"
       },
+      {
+        "name": "info",
+        "type": "STRING"
+      }
+    ]
+  },
+  "BubbaImmichUpload": {
+    "display_name": "Bubba Immich Upload",
+    "category": "Bubba Nodes/Image/Send",
+    "inputs": [
       {
         "name": "pipe",
         "type": "BUBBA_PIPE",
         "optional": true
       },
       {
-        "name": "images",
+        "name": "image",
         "type": "IMAGE",
         "optional": true
       },
@@ -2146,6 +3975,11 @@
         "name": "metadata",
         "type": "BUBBA_METADATA",
         "optional": true
+      },
+      {
+        "name": "auto_upload",
+        "type": "BOOLEAN",
+        "optional": false
       }
     ],
     "outputs": [
@@ -2168,61 +4002,6 @@
     "category": "Bubba Nodes/Image/Overlay",
     "inputs": [
       {
-        "name": "show_model",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "model_position",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "show_info",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "info_position",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "show_positive",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "positive_position",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "show_negative",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
-        "name": "negative_position",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "background_color",
-        "type": "STRING",
-        "optional": false
-      },
-      {
-        "name": "font_size",
-        "type": "INT",
-        "optional": false
-      },
-      {
-        "name": "overlay_mode",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
         "name": "pipe",
         "type": "BUBBA_PIPE",
         "optional": true
@@ -2236,6 +4015,61 @@
         "name": "metadata",
         "type": "BUBBA_METADATA",
         "optional": true
+      },
+      {
+        "name": "background_color",
+        "type": "STRING",
+        "optional": false
+      },
+      {
+        "name": "font_size",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "show_model",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "show_info",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "show_positive",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "show_negative",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "overlay_mode",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "model_position",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "info_position",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "positive_position",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "negative_position",
+        "type": "COMBO",
+        "optional": false
       }
     ],
     "outputs": [
@@ -2253,119 +4087,29 @@
       }
     ]
   },
-  "BubbaSamplerControls": {
-    "display_name": "Bubba Sampler Controls",
-    "category": "Bubba Nodes/Workflow",
-    "inputs": [
-      {"name": "steps", "type": "INT", "optional": false},
-      {"name": "cfg", "type": "FLOAT", "optional": false},
-      {"name": "sampler_name", "type": "COMBO", "optional": false},
-      {"name": "scheduler", "type": "COMBO", "optional": false},
-      {"name": "denoise", "type": "FLOAT", "optional": false}
-    ],
-    "outputs": [
-      {"name": "steps", "type": "INT"},
-      {"name": "cfg", "type": "FLOAT"},
-      {"name": "sampler_name", "type": "COMBO"},
-      {"name": "scheduler", "type": "COMBO"},
-      {"name": "denoise", "type": "FLOAT"}
-    ]
-  },
-  "BubbaSeedControl": {
-    "display_name": "Bubba Seed Control",
-    "category": "Bubba Nodes/Workflow",
-    "inputs": [
-      {"name": "seed", "type": "INT", "optional": false}
-    ],
-    "outputs": [
-      {"name": "seed", "type": "INT"},
-      {"name": "info", "type": "STRING"}
-    ]
-  },
-  "BubbaModelCompareLoader": {
-    "display_name": "Bubba Model Compare Loader",
-    "category": "Bubba Nodes/Generation",
-    "inputs": [
-      {"name": "pipe", "type": "BUBBA_PIPE", "optional": true},
-      {"name": "model_1", "type": "COMBO", "optional": false},
-      {"name": "model_2", "type": "COMBO", "optional": false},
-      {"name": "model_3", "type": "COMBO", "optional": false},
-      {"name": "model_4", "type": "COMBO", "optional": false},
-      {"name": "replace_clip", "type": "BOOLEAN", "optional": false},
-      {"name": "replace_vae", "type": "BOOLEAN", "optional": false}
-    ],
-    "outputs": [
-      {"name": "pipe_1", "type": "BUBBA_PIPE"},
-      {"name": "pipe_2", "type": "BUBBA_PIPE"},
-      {"name": "pipe_3", "type": "BUBBA_PIPE"},
-      {"name": "pipe_4", "type": "BUBBA_PIPE"},
-      {"name": "info", "type": "STRING"}
-    ]
-  },
-  "BubbaModelComponentsOverride": {
-    "display_name": "Bubba Model Components Override",
-    "category": "Bubba Nodes/Generation",
-    "inputs": [
-      {"name": "pipe", "type": "BUBBA_PIPE", "optional": false},
-      {"name": "clip_name", "type": "COMBO", "optional": false},
-      {"name": "vae_name", "type": "COMBO", "optional": false},
-      {"name": "clip_type", "type": "COMBO", "optional": false},
-      {"name": "clip_skip", "type": "INT", "optional": false},
-      {"name": "clip_device", "type": "COMBO", "optional": false}
-    ],
-    "outputs": [
-      {"name": "pipe", "type": "BUBBA_PIPE"},
-      {"name": "metadata", "type": "BUBBA_METADATA"},
-      {"name": "model", "type": "MODEL"},
-      {"name": "clip", "type": "CLIP"},
-      {"name": "vae", "type": "VAE"},
-      {"name": "info", "type": "STRING"}
-    ]
-  },
-  "BubbaModelCompareSheet": {
-    "display_name": "Bubba Model Compare Sheet",
-    "category": "Bubba Nodes/Image",
-    "inputs": [
-      {"name": "pipe_1", "type": "BUBBA_PIPE", "optional": true},
-      {"name": "pipe_2", "type": "BUBBA_PIPE", "optional": true},
-      {"name": "pipe_3", "type": "BUBBA_PIPE", "optional": true},
-      {"name": "pipe_4", "type": "BUBBA_PIPE", "optional": true},
-      {"name": "image_1", "type": "IMAGE", "optional": true},
-      {"name": "image_2", "type": "IMAGE", "optional": true},
-      {"name": "image_3", "type": "IMAGE", "optional": true},
-      {"name": "image_4", "type": "IMAGE", "optional": true},
-      {"name": "layout", "type": "COMBO", "optional": false},
-      {"name": "fit_mode", "type": "COMBO", "optional": false},
-      {"name": "gap", "type": "INT", "optional": false},
-      {"name": "background", "type": "COMBO", "optional": false},
-      {"name": "font_size", "type": "INT", "optional": false},
-      {"name": "label_position", "type": "COMBO", "optional": false}
-    ],
-    "outputs": [
-      {"name": "pipe", "type": "BUBBA_PIPE"},
-      {"name": "image", "type": "IMAGE"},
-      {"name": "metadata", "type": "BUBBA_METADATA"},
-      {"name": "info", "type": "STRING"}
-    ]
-  },
   "BubbaWatermark": {
     "display_name": "Bubba Watermark Overlay",
     "category": "Bubba Nodes/Image/Overlay",
     "inputs": [
       {
+        "name": "pipe",
+        "type": "BUBBA_PIPE",
+        "optional": true
+      },
+      {
         "name": "watermark",
         "type": "IMAGE",
-        "optional": false
+        "optional": true
       },
       {
-        "name": "enabled",
-        "type": "BOOLEAN",
-        "optional": false
+        "name": "image",
+        "type": "IMAGE",
+        "optional": true
       },
       {
-        "name": "anchor",
-        "type": "COMBO",
-        "optional": false
+        "name": "watermark_mask",
+        "type": "MASK",
+        "optional": true
       },
       {
         "name": "image_scale",
@@ -2388,19 +4132,44 @@
         "optional": false
       },
       {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
+        "name": "text_size",
+        "type": "INT",
+        "optional": false
       },
       {
-        "name": "image",
-        "type": "IMAGE",
-        "optional": true
+        "name": "tile_spacing",
+        "type": "INT",
+        "optional": false
       },
       {
-        "name": "watermark_mask",
-        "type": "MASK",
-        "optional": true
+        "name": "rotation",
+        "type": "FLOAT",
+        "optional": false
+      },
+      {
+        "name": "text_color",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "tile",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "enabled",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
+        "name": "anchor",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "text",
+        "type": "STRING",
+        "optional": false
       }
     ],
     "outputs": [

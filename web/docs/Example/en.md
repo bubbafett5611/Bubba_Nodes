@@ -33,6 +33,20 @@ Bubba Nodes provides ComfyUI nodes for prompt building, prompt inspection, model
 - Bubba Add Text Overlay (Metadata)
 - Bubba Watermark Overlay
 - Bubba Save Image
+- Bubba Pipe Switch
+- Bubba Pipe Text Encode
+- Bubba Conditioning Ops
+- Bubba Image Resize
+- Bubba Image Batch Select
+- Bubba Mask Ops
+- Bubba Load Image Folder
+- Bubba Prompt Preset
+- Bubba Sampler Preset
+- Bubba VAE Encode
+- Bubba VAE Decode
+- Bubba Hires Fix
+- Bubba XY Sweep
+- Bubba Metadata Edit
 
 ## Bubba Filename Builder
 
@@ -522,3 +536,364 @@ Saves images via ComfyUI UI helpers and embeds metadata into PNG text when metad
 7. Optionally upscale, compare, overlay, or watermark the result.
 8. Save with embedded metadata.
 9. Reload image metadata downstream when needed.
+
+## Bubba Pipe Switch
+
+Passes pipe A, or pipe B when use_b is on. Only the chosen branch is evaluated.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| pipe_b | BUBBA_PIPE | yes |
+| use_b | BOOLEAN | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+
+## Bubba Pipe Text Encode
+
+Encodes the pipe prompts with the pipe CLIP. Non-empty text overrides the pipe prompt; clip skip 0 keeps the CLIP as is.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| metadata | BUBBA_METADATA | yes |
+| clip | CLIP | yes |
+| positive_prompt | STRING | no |
+| negative_prompt | STRING | no |
+| clip_skip | INT | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| metadata | BUBBA_METADATA |
+| positive | CONDITIONING |
+| negative | CONDITIONING |
+
+## Bubba Conditioning Ops
+
+Combine, concat, zero out, or set the area of the positive or negative conditioning.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| positive | CONDITIONING | yes |
+| negative | CONDITIONING | yes |
+| extra | CONDITIONING | yes |
+| width | INT | no |
+| height | INT | no |
+| x | INT | no |
+| y | INT | no |
+| strength | FLOAT | no |
+| target | COMBO | no |
+| mode | COMBO | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| positive | CONDITIONING |
+| negative | CONDITIONING |
+
+## Bubba Image Resize
+
+Scales, stretches, center-crops, or pads the image to a size. The mask follows the image; a stale latent is dropped.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| image | IMAGE | yes |
+| mask | MASK | yes |
+| width | INT | no |
+| height | INT | no |
+| scale | FLOAT | no |
+| method | COMBO | no |
+| mode | COMBO | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| image | IMAGE |
+| mask | MASK |
+
+## Bubba Image Batch Select
+
+Picks `count` images starting at `index` (negative counts from the end). A matching mask batch is sliced too.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| image | IMAGE | yes |
+| mask | MASK | yes |
+| index | INT | no |
+| count | INT | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| image | IMAGE |
+| mask | MASK |
+
+## Bubba Mask Ops
+
+Grows, shrinks, blurs, inverts, or thresholds the mask. Amount is in pixels.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| mask | MASK | yes |
+| amount | INT | no |
+| mode | COMBO | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| mask | MASK |
+
+## Bubba Load Image Folder
+
+Loads one image per run from an input subfolder, wrapping around. Set the index to increment after each run to step through the folder.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| folder | STRING | no |
+| index | INT | no |
+| sort | COMBO | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| image | IMAGE |
+| mask | MASK |
+| metadata | BUBBA_METADATA |
+| filename | STRING |
+| info | STRING |
+
+## Bubba Prompt Preset
+
+Saves or loads a named positive/negative prompt pair in the ComfyUI user folder.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| metadata | BUBBA_METADATA | yes |
+| positive_prompt | STRING | no |
+| negative_prompt | STRING | no |
+| name | STRING | no |
+| mode | COMBO | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| metadata | BUBBA_METADATA |
+| positive_prompt | STRING |
+| negative_prompt | STRING |
+| info | STRING |
+
+## Bubba Sampler Preset
+
+Sampler settings from the widgets, a named saved preset, or the metadata of a loaded image. from_metadata keeps the widget value for any setting the metadata lacks.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| metadata | BUBBA_METADATA | yes |
+| name | STRING | no |
+| seed | INT | no |
+| steps | INT | no |
+| cfg | FLOAT | no |
+| sampler_name | COMBO | no |
+| scheduler | COMBO | no |
+| denoise | FLOAT | no |
+| mode | COMBO | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| seed | INT |
+| steps | INT |
+| cfg | FLOAT |
+| sampler_name | COMBO |
+| scheduler | COMBO |
+| denoise | FLOAT |
+| info | STRING |
+
+## Bubba VAE Encode
+
+Encodes the image into the pipe latent, optionally attaching a mask as the latent noise mask for inpainting.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| image | IMAGE | yes |
+| mask | MASK | yes |
+| metadata | BUBBA_METADATA | yes |
+| vae | VAE | yes |
+| tile_size | INT | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| latent | LATENT |
+| metadata | BUBBA_METADATA |
+
+## Bubba VAE Decode
+
+Decodes the pipe latent into the pipe image.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| latent | LATENT | yes |
+| metadata | BUBBA_METADATA | yes |
+| vae | VAE | yes |
+| tile_size | INT | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| image | IMAGE |
+| metadata | BUBBA_METADATA |
+
+## Bubba Hires Fix
+
+Upscales the latent, runs a second sampling pass, and decodes when a VAE is available.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| latent | LATENT | yes |
+| metadata | BUBBA_METADATA | yes |
+| model | MODEL | yes |
+| vae | VAE | yes |
+| positive | CONDITIONING | yes |
+| negative | CONDITIONING | yes |
+| seed | INT | no |
+| steps | INT | no |
+| cfg | FLOAT | no |
+| sampler_name | COMBO | no |
+| scheduler | COMBO | no |
+| denoise | FLOAT | no |
+| scale_by | FLOAT | no |
+| upscale_method | COMBO | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| image | IMAGE |
+| latent | LATENT |
+| metadata | BUBBA_METADATA |
+| info | STRING |
+
+## Bubba XY Sweep
+
+Samples every X/Y value combination and composes a labeled grid. Values are comma-separated; positive_suffix values are separated by |. lora_strength applies sweep_lora at each strength, and lora_strength or positive_suffix re-encode the pipe prompts with the pipe CLIP.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| latent | LATENT | yes |
+| model | MODEL | yes |
+| vae | VAE | yes |
+| positive | CONDITIONING | yes |
+| negative | CONDITIONING | yes |
+| seed | INT | no |
+| steps | INT | no |
+| cfg | FLOAT | no |
+| sampler_name | COMBO | no |
+| scheduler | COMBO | no |
+| denoise | FLOAT | no |
+| sweep_lora | COMBO | no |
+| x_axis | COMBO | no |
+| x_values | STRING | no |
+| y_axis | COMBO | no |
+| y_values | STRING | no |
+| gap | INT | no |
+| font_size | INT | no |
+| background | COMBO | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| image | IMAGE |
+| cells | IMAGE |
+| metadata | BUBBA_METADATA |
+| info | STRING |
+
+## Bubba Metadata Edit
+
+Overrides metadata fields. Empty text fields and a seed of -1 leave the existing value unchanged.
+
+### Inputs
+
+| Parameter | Type | Optional |
+|-----------|------|----------|
+| pipe | BUBBA_PIPE | yes |
+| metadata | BUBBA_METADATA | yes |
+| notes | STRING | no |
+| save_prefix | STRING | no |
+| seed | INT | no |
+| model_name | STRING | no |
+| vae_name | STRING | no |
+| clip_name | STRING | no |
+| notes_mode | COMBO | no |
+| clear_loras | BOOLEAN | no |
+| clear_generation | BOOLEAN | no |
+
+### Outputs
+
+| Output | Type |
+|--------|------|
+| pipe | BUBBA_PIPE |
+| metadata | BUBBA_METADATA |

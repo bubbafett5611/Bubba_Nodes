@@ -18,9 +18,9 @@ class BubbaCheckpointLoader(IO.ComfyNode):
             category="Bubba Nodes/Generation",
             description="Loads a checkpoint and updates the pipe and model metadata.",
             inputs=[
-                IO.Combo.Input("ckpt_name", options=get_filename_list("checkpoints")),
                 pipe.Input("pipe", optional=True),
                 metadata.Input("metadata", optional=True),
+                IO.Combo.Input("ckpt_name", options=get_filename_list("checkpoints")),
             ],
             outputs=[
                 pipe.Output("pipe"),

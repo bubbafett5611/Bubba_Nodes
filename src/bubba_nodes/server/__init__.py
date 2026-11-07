@@ -1,6 +1,7 @@
 from .checkpoint_preview import register_checkpoint_preview_route
 from .autocomplete import register_autocomplete_routes
 from .discord_webhook import register_discord_webhook_routes
+from .immich import register_immich_routes
 
 __all__ = ["register_checkpoint_preview_route", "register_autocomplete_routes", "register_discord_webhook_routes"]
 
@@ -14,6 +15,7 @@ def register_all_routes() -> None:
         ("checkpoint preview", register_checkpoint_preview_route),
         ("autocomplete", register_autocomplete_routes),
         ("Discord webhook", register_discord_webhook_routes),
+        ("Immich", register_immich_routes),
     ):
         try:
             register()

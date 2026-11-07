@@ -6,9 +6,12 @@ import json
 import sys
 import types
 import asyncio
+import threading
+import urllib.error
 from unittest.mock import MagicMock
 
 import pytest
+import torch
 from PIL import Image
 from comfy_api.latest import UI
 
@@ -70,6 +73,12 @@ class TestBubbaFilename:
         _, _, result = node.execute("My Character", "Battle Scene")
         assert result == "My_Character/Battle_Scene"
 
+    def test_character_name_slashes_create_subfolders(self):
+        node = BubbaFilename()
+        _, metadata, result = node.execute("CompareModels/Combined", "Battle Scene")
+        assert result == "CompareModels/Combined/Battle_Scene"
+        assert metadata.save_prefix == result
+
     def test_invalid_chars_stripped(self):
         node = BubbaFilename()
         _, _, result = node.execute("Hero<>:", "Scene?*")
@@ -110,11 +119,11 @@ class TestPathUtilities:
 
 class TestBubbaEmptyLatentBySize:
     def test_resolve_dimensions_default_and_inverted(self):
-        width, height = BubbaEmptyLatentBySize._resolve_dimensions("Medium (1344x768)", False)
+        width, height = BubbaEmptyLatentBySize._resolve_dimensions("16:9 | 1344x768 - SDXL", False)
         assert width == 1344
         assert height == 768
 
-        width, height = BubbaEmptyLatentBySize._resolve_dimensions("Medium (1344x768)", True)
+        width, height = BubbaEmptyLatentBySize._resolve_dimensions("16:9 | 1344x768 - SDXL", True)
         assert width == 768
         assert height == 1344
 
@@ -124,7 +133,7 @@ class TestBubbaEmptyLatentBySize:
 
     def test_build_empty_latent_outputs_shape_and_sizes(self):
         node = BubbaEmptyLatentBySize()
-        _, latent, width, height = node.execute("Tiny (896x512)", False, 2)
+        _, latent, width, height = node.execute("16:9 | 896x512 - SD 1.5", False, 2)
 
         assert width == 896
         assert height == 512
@@ -158,7 +167,13 @@ class TestBubbaLoadImageWithMetadata:
         assert metadata.seed == 0
         assert '"model_name": ""' in metadata_text
 
-    def test_load_rgb_image_returns_image_sized_mask(self, tmp_path):
+    def test_load_rgb_image_returns_image_sized_mask(self, tmp_path, monkeypatch):
+        import torch
+
+        monkeypatch.setattr(
+            "src.bubba_nodes.nodes.load_image_with_metadata.load_image_pixels",
+            lambda _: (torch.zeros(1, 11, 17, 3), torch.zeros(1, 64, 64)),
+        )
         image_path = tmp_path / "rgb.png"
         Image.new("RGB", (17, 11), color=(10, 20, 30)).save(image_path)
 
@@ -398,7 +413,7 @@ class TestBubbaDetailer:
         result = types.SimpleNamespace(boxes=_Boxes(), names={0: "face"})
 
         class _Detector:
-            def __call__(self, image, conf, verbose):
+            def __call__(self, image, conf, verbose, retina_masks):
                 return [result]
 
         image = torch.zeros((1, 8, 8, 3), dtype=torch.float32)
@@ -409,6 +424,89 @@ class TestBubbaDetailer:
         assert isinstance(detections[0], DetailerDetection)
         assert detections[0].label == "face"
         assert detections[0].area == 9
+
+    def test_detect_sample_passes_bgr_pixels_to_ultralytics(self):
+        import torch
+
+        received = []
+
+        class _Detector:
+            def __call__(self, image, conf, verbose, retina_masks):
+                received.append(image)
+                return [types.SimpleNamespace(boxes=None)]
+
+        image = torch.zeros((1, 2, 2, 3), dtype=torch.float32)
+        image[..., 0] = 1.0
+        BubbaDetailer._detect_sample(_Detector(), image, "bbox", 0.3, "", "")
+
+        assert received[0].shape == (2, 2, 3)
+        assert received[0].flags["C_CONTIGUOUS"]
+        assert received[0][0, 0].tolist() == [0, 0, 255]
+
+    def test_detect_sample_uses_retina_mask_for_each_detection(self):
+        import torch
+
+        calls = {}
+        data = torch.zeros((2, 4, 4))
+        data[0, :2, :2] = 1.0
+        data[1, 2:, 2:] = 1.0
+
+        class _Boxes:
+            xyxy = torch.tensor([[0.0, 0.0, 2.0, 2.0], [2.0, 2.0, 4.0, 4.0]])
+            conf = torch.tensor([0.9, 0.8])
+            cls = torch.tensor([0, 0])
+
+        class _Detector:
+            def __call__(self, image, conf, verbose, retina_masks):
+                calls["retina_masks"] = retina_masks
+                return [types.SimpleNamespace(boxes=_Boxes(), masks=types.SimpleNamespace(data=data), names={0: "face"})]
+
+        detections, fallbacks = BubbaDetailer._detect_sample(_Detector(), torch.zeros((1, 4, 4, 3)), "segm", 0.3, "", "")
+
+        assert calls["retina_masks"] is True
+        assert fallbacks == 0
+        assert torch.equal(detections[0].mask, data[0])
+        assert torch.equal(detections[1].mask, data[1])
+
+    def test_detection_seeds_do_not_collide_across_batch(self, monkeypatch):
+        import torch
+        import src.bubba_nodes.nodes.detailer as detailer_module
+
+        detection = DetailerDetection(label="face", confidence=0.9, bbox_xyxy=(0, 0, 2, 2), mask=torch.ones((4, 4)), area=16)
+        seeds = []
+        monkeypatch.setattr(detailer_module, "load_detector", lambda name: ("bbox", "face.pt", object()))
+        monkeypatch.setattr(BubbaDetailer, "_detect_sample", classmethod(lambda cls, *args: ([detection, detection], 0)))
+        monkeypatch.setattr(
+            BubbaDetailer,
+            "_process_detection",
+            classmethod(lambda cls, working, det, model, vae, pos, neg, seed, *rest: seeds.append(seed)),
+        )
+
+        BubbaDetailer().execute(
+            model=object(),
+            vae=object(),
+            positive=[],
+            negative=[],
+            image=torch.zeros((2, 4, 4, 3)),
+            detector_model_name="bbox/face.pt",
+            confidence=0.3,
+            mask_dilation=0,
+            mask_blur=0,
+            inpaint_padding=0,
+            force_square_crop=False,
+            guide_size=512,
+            guide_size_for=True,
+            max_size=1024,
+            seed=100,
+            steps=1,
+            cfg=1.0,
+            sampler_name="euler",
+            scheduler="normal",
+            denoise=0.45,
+            max_detections=2,
+        )
+
+        assert seeds == [100, 101, 102, 103]
 
     def test_no_detection_path_returns_original_and_zero_mask(self, monkeypatch):
         import torch
@@ -573,6 +671,28 @@ class TestBubbaWatermark:
 
 
 class TestBubbaSaveImage:
+    @pytest.fixture(autouse=True)
+    def mock_core_image_writer(self, monkeypatch):
+        """Isolate file policy from the real codec integration tests."""
+        from PIL.PngImagePlugin import PngInfo
+
+        def write(images, prefix, settings, prompt, metadata):
+            result = UI.ImageSaveHelper.get_save_images_ui.return_value.as_dict.return_value
+            for item in result.get("images", []):
+                path = save_image_module.BubbaSaveImage._resolve_saved_image_path(item)
+                if path is None or not path.exists():
+                    continue
+                info = PngInfo()
+                if prompt is not None:
+                    info.add_text("prompt", json.dumps(prompt))
+                for key, value in metadata.items():
+                    info.add_text(key, value if key == "parameters" else json.dumps(value))
+                with Image.open(path) as original:
+                    original.save(path, pnginfo=info)
+            return result
+
+        monkeypatch.setattr("src.bubba_nodes.compat.core_nodes.save_image_advanced", write)
+
     def test_input_types_expose_workflow_toggle_and_hidden_metadata(self):
         schema = BubbaSaveImage.GET_SCHEMA()
         inputs = {item.id: item for item in schema.inputs}
@@ -604,7 +724,7 @@ class TestBubbaSaveImage:
         extra_pnginfo = {"workflow": {"version": 1, "nodes": [{"id": 12}]}}
 
         result = node.execute(
-            images=[object()],
+            image=torch.zeros(1, 8, 8, 3),
             save_prefix="Hero/shot",
             preview_only=False,
             save_workflow_metadata=True,
@@ -640,7 +760,7 @@ class TestBubbaSaveImage:
         metadata = BubbaMetadata.from_mapping({"model_name": "nova", "seed": 9, "save_prefix": "Hero/shot"})
 
         node.execute(
-            images=[object()],
+            image=torch.zeros(1, 8, 8, 3),
             save_prefix="Hero/shot",
             preview_only=False,
             save_workflow_metadata=False,
@@ -686,10 +806,14 @@ class TestBubbaSaveImage:
             cfg=5,
             seed=2934057377,
         )
-        prompt = {"1": {"class_type": "BubbaCheckpointLoader", "inputs": {"ckpt_name": "models/NovaFurryAM.safetensors"}}}
+        prompt = {
+            "0": {"class_type": "BubbaSaveModelPreview", "inputs": {"ckpt_name": "other/Unrelated.safetensors"}},
+            "1": {"class_type": "BubbaCheckpointLoader", "inputs": {"ckpt_name": "models/NovaFurryAM.safetensors"}},
+        }
+        assert BubbaSaveImage._find_checkpoint_name_in_prompt(prompt, "Missing") == ""
 
         BubbaSaveImage().execute(
-            images=[object()],
+            image=torch.zeros(1, 8, 8, 3),
             save_prefix="Hero/civitai",
             save_workflow_metadata=False,
             save_a1111_metadata=True,
@@ -722,7 +846,7 @@ class TestBubbaSaveImage:
         }
 
         result = BubbaSaveImage().execute(
-            images=[object()],
+            image=torch.zeros(1, 8, 8, 3),
             save_prefix="Hero/empty_metadata",
             preview_only=False,
             save_workflow_metadata=False,
@@ -750,7 +874,7 @@ class TestBubbaSaveImage:
         }
 
         result = BubbaSaveImage().execute(
-            images=[object()],
+            image=torch.zeros(1, 8, 8, 3),
             save_prefix="Hero/plain",
             preview_only=False,
             save_workflow_metadata=False,
@@ -789,7 +913,7 @@ class TestBubbaSaveImage:
         )
 
         node.execute(
-            images=[object(), object()],
+            image=torch.zeros(2, 8, 8, 3),
             save_prefix="Hero/batch",
             preview_only=False,
             save_workflow_metadata=False,
@@ -1044,13 +1168,13 @@ class TestBubbaComboLoader:
         clip_original.clone.return_value = clip_clone
 
         monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(combo_module, "load_checkpoint", MagicMock(return_value=("MODEL", clip_original, "VAE")))
+        monkeypatch.setattr(combo_module, "load_checkpoint_components", MagicMock(return_value=("MODEL", clip_original, "VAE")))
 
         _, metadata, model, clip, vae, ckpt_name = node.execute(
             "models/example.safetensors",
             combo_module._NONE_SENTINEL,
             combo_module._NONE_SENTINEL,
-            combo_module._CLIP_TYPES[0],
+            combo_module.clip_types()[0],
             2,
         )
 
@@ -1068,13 +1192,13 @@ class TestBubbaComboLoader:
 
         clip_original = MagicMock()
         monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(combo_module, "load_checkpoint", MagicMock(return_value=("MODEL", clip_original, "VAE")))
+        monkeypatch.setattr(combo_module, "load_checkpoint_components", MagicMock(return_value=("MODEL", clip_original, "VAE")))
 
         _, metadata, _, clip, _, _ = node.execute(
             "models/example.safetensors",
             combo_module._NONE_SENTINEL,
             combo_module._NONE_SENTINEL,
-            combo_module._CLIP_TYPES[0],
+            combo_module.clip_types()[0],
             0,
         )
 
@@ -1088,7 +1212,7 @@ class TestBubbaComboLoader:
         node = BubbaComboLoader()
 
         monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(combo_module, "load_checkpoint", MagicMock(return_value=("MODEL", "CHECKPOINT_CLIP", "VAE")))
+        monkeypatch.setattr(combo_module, "load_checkpoint_components", MagicMock(return_value=("MODEL", "CHECKPOINT_CLIP", "VAE")))
 
         load_clip = MagicMock(return_value="EXTERNAL_CLIP")
         monkeypatch.setattr(combo_module, "load_clip", load_clip)
@@ -1097,7 +1221,7 @@ class TestBubbaComboLoader:
             "models/example.safetensors",
             "AnimaTEModel.safetensors",
             combo_module._NONE_SENTINEL,
-            combo_module._CLIP_TYPES[0],
+            combo_module.clip_types()[0],
             0,
             clip_device="cpu",
         )
@@ -1105,7 +1229,7 @@ class TestBubbaComboLoader:
         assert clip == "EXTERNAL_CLIP"
         load_clip.assert_called_once_with(
             "AnimaTEModel.safetensors",
-            combo_module._CLIP_TYPES[0],
+            combo_module.clip_types()[0],
             "cpu",
         )
 
@@ -1218,23 +1342,26 @@ class TestBubbaImageCompare:
         result = node.execute(image_a=a, image_b=b)
 
         assert result.result is None
-        assert "b64_a" in result.ui
-        assert "b64_b" in result.ui
+        assert "a_images" in result.ui
+        assert "b_images" in result.ui
 
-    def test_compare_returns_non_empty_base64_chunks(self):
+    def test_compare_returns_native_preview_descriptors(self, monkeypatch):
+        from comfy_api.latest import UI
+
+        monkeypatch.setattr(UI.PreviewImage.return_value, "as_dict", lambda: {"images": [{"filename": "preview.png", "type": "temp"}]})
         node = BubbaImageCompare()
         a = self._img(16, 16, fill=1.0)
         b = self._img(16, 16, fill=0.0)
         result = node.execute(image_a=a, image_b=b)
 
-        chunks_a = result.ui["b64_a"]
-        chunks_b = result.ui["b64_b"]
+        chunks_a = result.ui["a_images"]
+        chunks_b = result.ui["b_images"]
         assert isinstance(chunks_a, list)
         assert isinstance(chunks_b, list)
         assert len(chunks_a) > 0
         assert len(chunks_b) > 0
-        assert all(isinstance(x, str) for x in chunks_a)
-        assert all(isinstance(x, str) for x in chunks_b)
+        assert all(x["type"] == "temp" for x in chunks_a)
+        assert all(x["type"] == "temp" for x in chunks_b)
 
     def test_empty_input_returns_empty_ui_payload(self):
         import torch
@@ -1242,8 +1369,8 @@ class TestBubbaImageCompare:
         node = BubbaImageCompare()
         empty = torch.zeros((0, 16, 16, 3))
         result = node.execute(image_a=empty, image_b=empty)
-        assert result.ui["b64_a"] == []
-        assert result.ui["b64_b"] == []
+        assert result.ui["a_images"] == []
+        assert result.ui["b_images"] == []
 
     def test_class_attributes(self):
         assert tuple(item.io_type for item in BubbaImageCompare.GET_SCHEMA().outputs) == ()
@@ -1342,7 +1469,7 @@ class TestBubbaSimplePromptBuilder:
             True,
             True,
             clip=_DummyClip(),
-        )
+        ).result[:7]
         assert positive == "1girl, silver hair"
         assert negative == "blurry, lowres"
         assert positive_cond[0][0].startswith("COND:")
@@ -1353,7 +1480,7 @@ class TestBubbaSimplePromptBuilder:
 
     def test_dedupe(self):
         node = BubbaSimplePromptBuilder()
-        _, _, _, _, positive, negative, _ = node.execute("smile, Smile, hero", "blurry, Blurry", True, True, clip=_DummyClip())
+        _, _, _, _, positive, negative, _ = node.execute("smile, Smile, hero", "blurry, Blurry", True, True, clip=_DummyClip()).result[:7]
         assert positive == "smile, hero"
         assert negative == "blurry"
 
@@ -1366,6 +1493,9 @@ class TestBubbaSimplePromptBuilder:
             "STRING",
             "STRING",
             "STRING",
+            "INT",
+            "INT",
+            "BOOLEAN",
         )
         assert BubbaSimplePromptBuilder.GET_SCHEMA().node_id == "BubbaSimplePromptBuilder"
         assert BubbaSimplePromptBuilder.GET_SCHEMA().category == "Bubba Nodes/Prompt"
@@ -1584,12 +1714,26 @@ class TestBubbaPromptCleaner:
 
 
 class TestBubbaPromptInspector:
+    def test_empty_widgets_fall_back_to_pipe_prompts(self):
+        from src.bubba_nodes.models import BubbaPipe
+
+        pipe = BubbaPipe(positive_prompt="hero, smile", negative_prompt="blurry")
+        token_count, *_ = BubbaPromptInspector.execute(pipe=pipe, positive_prompt="", negative_prompt="  ")
+        assert token_count == 3
+        override_count, *_ = BubbaPromptInspector.execute(pipe=pipe, positive_prompt="solo", negative_prompt="")
+        assert override_count == 2
+
     def test_inspect_prompt_reports_counts_duplicates_and_preview(self):
         node = BubbaPromptInspector()
-        token_count, duplicate_tags, conflict_warnings, formatted_preview = node.execute(
+        result = node.execute(
             positive_prompt="hero, smile, smile, day, indoors",
             negative_prompt="blurry, hero, night",
         )
+        outputs = dict(zip((item.id for item in BubbaPromptInspector.GET_SCHEMA().outputs), result))
+        token_count = outputs["token_count"]
+        duplicate_tags = outputs["duplicate_tags"]
+        conflict_warnings = outputs["conflict_warnings"]
+        formatted_preview = outputs["formatted_preview"]
 
         assert token_count == 8
         assert "positive: smile" in duplicate_tags
@@ -1638,10 +1782,6 @@ class TestMappings:
 
 
 class TestAutocompleteServerRoutes:
-    def test_upstream_url_uses_env_override(self, monkeypatch):
-        monkeypatch.setenv("BUBBA_UPSTREAM_CSV_URL", "https://example.invalid/cache.csv")
-        assert autocomplete_server._upstream_csv_url() == "https://example.invalid/cache.csv"
-
     def test_tag_source_url_uses_env_override(self, monkeypatch):
         source = autocomplete_server.TagSource(
             "example",
@@ -1749,3 +1889,17 @@ class TestAutocompleteServerRoutes:
         assert (tmp_path / "tags" / "danbooru.csv").exists()
         assert (tmp_path / "tags" / "e621.csv").exists()
         assert sync_result["payload"]["bytes"] == sum(source["bytes"] for source in sync_result["payload"]["sources"])
+
+        main_thread = threading.get_ident()
+
+        def failing_e621(url):
+            assert threading.get_ident() != main_thread
+            if "e621" in url:
+                raise urllib.error.URLError("offline")
+            return b"tag,count\nnew,1\n"
+
+        monkeypatch.setattr(autocomplete_server, "_download_upstream_csv", failing_e621)
+        before = (tmp_path / "tags" / "danbooru.csv").read_bytes()
+        failed_result = asyncio.run(fake_routes.post_handlers["/bubba/sync_upstream_cache"](None))
+        assert failed_result["status"] == 502
+        assert (tmp_path / "tags" / "danbooru.csv").read_bytes() == before

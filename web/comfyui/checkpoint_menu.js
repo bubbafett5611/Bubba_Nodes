@@ -16,11 +16,20 @@ const TARGET_NODE_CLASSES = new Set([
 	"BubbaCheckpointLoader",
 	"BubbaComboLoader",
 	"BubbaModelCompareLoader",
+	"BubbaDiffusionModelLoader",
+	"BubbaDiffusionComboLoader",
+	"BubbaDiffusionModelCompareLoader",
+	"BubbaSaveModelPreview",
 	"BubbaCheckpointMerge",
 	"BubbaTripleCheckpointMerge",
 	"BubbaCheckpointFingerprint",
 ]);
-const TARGET_WIDGET_NAMES = new Set(["ckpt_name", "checkpoint_a", "checkpoint_b", "checkpoint_c", "checkpoint"]);
+const DIFFUSION_NODE_CLASSES = new Set([
+	"BubbaDiffusionModelLoader",
+	"BubbaDiffusionComboLoader",
+	"BubbaDiffusionModelCompareLoader",
+]);
+const TARGET_WIDGET_NAMES = new Set(["ckpt_name", "diffusion_model_name", "checkpoint_a", "checkpoint_b", "checkpoint_c", "checkpoint"]);
 const MENU_EXTRA_WIDTH_PX = 20;
 const PREVIEW_PANEL_WIDTH_PX = 280;
 const PREVIEW_IMAGE_EXTENSIONS = ["jpeg", "jpg", "png", "webp"];
@@ -46,11 +55,32 @@ const previewUrlCache = new Map();
 let activeMenuContext = null;
 
 function getCheckpointSelectionPath(node) {
-	return normalizeSlashes(getWidgetValue(node, "ckpt_name"));
+	const widgetName = DIFFUSION_NODE_CLASSES.has(node?.comfyClass) ? "diffusion_model_name" : "ckpt_name";
+	return normalizeSlashes(getWidgetValue(node, widgetName));
+}
+
+function getModelFolderForNode(node) {
+	return DIFFUSION_NODE_CLASSES.has(node?.comfyClass) ? "diffusion_models" : "checkpoints";
+}
+
+function getModelFolderForWidget(node, widget) {
+	if (String(widget?.name || "") === "diffusion_model_name") {
+		return "diffusion_models";
+	}
+	return getModelFolderForNode(node);
+}
+
+function getActiveModelFolder() {
+	return activeMenuContext?.modelFolder || "checkpoints";
+}
+
+function withModelFolderKey(key, modelFolder = getActiveModelFolder()) {
+	return modelFolder === "diffusion_models" ? `${key}.DiffusionModels` : key;
 }
 
 function refreshCheckpointAssetState(node) {
 	const checkpointPath = getCheckpointSelectionPath(node);
+	const modelFolder = getModelFolderForNode(node);
 	if (!checkpointPath) {
 		node.bubbaCheckpointAssetPath = "";
 		node.bubbaCheckpointPreviewUrl = null;
@@ -79,8 +109,8 @@ function refreshCheckpointAssetState(node) {
 
 	const candidates = buildPreviewCandidates(checkpointPath);
 	Promise.all([
-		resolveFirstExistingPreview(checkpointPath, candidates),
-		getCivitaiUrl(checkpointPath),
+		resolveFirstExistingPreview(checkpointPath, candidates, modelFolder),
+		getCivitaiUrl(checkpointPath, modelFolder),
 	]).then(([preview, civitaiUrl]) => {
 		if (node.bubbaCheckpointAssetToken !== requestToken) {
 			return;
@@ -394,7 +424,7 @@ function _normalizedPath(value) {
 }
 
 function getFavoritePaths() {
-	return _readStringArray(CHECKPOINT_MENU_FAVORITES_KEY);
+	return _readStringArray(withModelFolderKey(CHECKPOINT_MENU_FAVORITES_KEY));
 }
 
 function isFavoritePath(path) {
@@ -414,16 +444,16 @@ function toggleFavoritePath(path) {
 	const index = current.indexOf(target);
 	if (index >= 0) {
 		current.splice(index, 1);
-		_writeStringArray(CHECKPOINT_MENU_FAVORITES_KEY, current);
+		_writeStringArray(withModelFolderKey(CHECKPOINT_MENU_FAVORITES_KEY), current);
 		return false;
 	}
 	current.unshift(target);
-	_writeStringArray(CHECKPOINT_MENU_FAVORITES_KEY, current);
+	_writeStringArray(withModelFolderKey(CHECKPOINT_MENU_FAVORITES_KEY), current);
 	return true;
 }
 
 function getRecentPaths() {
-	return _readStringArray(CHECKPOINT_MENU_RECENTS_KEY);
+	return _readStringArray(withModelFolderKey(CHECKPOINT_MENU_RECENTS_KEY));
 }
 
 function pushRecentPath(path) {
@@ -434,7 +464,7 @@ function pushRecentPath(path) {
 	const next = getRecentPaths().filter((item) => item !== target);
 	next.unshift(target);
 	const limit = _readNumberSetting(CHECKPOINT_MENU_RECENTS_LIMIT_KEY, CHECKPOINT_MENU_RECENTS_LIMIT_DEFAULT, 0, 50);
-	_writeStringArray(CHECKPOINT_MENU_RECENTS_KEY, next.slice(0, limit));
+	_writeStringArray(withModelFolderKey(CHECKPOINT_MENU_RECENTS_KEY), next.slice(0, limit));
 }
 
 function applyMenuPreferences(menu) {
@@ -527,7 +557,7 @@ function buildPreviewCandidates(rawCheckpointPath) {
 	return candidates;
 }
 
-function createCheckpointPreviewUrls(filename) {
+function createCheckpointPreviewUrls(filename, modelFolder = "checkpoints") {
 	const normalized = String(filename || "").replace(/\\/g, "/");
 	const slashIdx = normalized.lastIndexOf("/");
 	const baseName = slashIdx >= 0 ? normalized.slice(slashIdx + 1) : normalized;
@@ -540,9 +570,9 @@ function createCheckpointPreviewUrls(filename) {
 	};
 
 	// Support both full relative path and split filename/subfolder forms.
-	pushUrl({ filename: normalized, type: "checkpoints" });
+	pushUrl({ filename: normalized, type: modelFolder });
 	if (subfolder) {
-		pushUrl({ filename: baseName, subfolder, type: "checkpoints" });
+		pushUrl({ filename: baseName, subfolder, type: modelFolder });
 	}
 
 	// Some builds may map previews through generic types; keep as fallback.
@@ -554,47 +584,48 @@ function createCheckpointPreviewUrls(filename) {
 	return Array.from(new Set(urls));
 }
 
-function createBubbaPreviewUrl(checkpointPath) {
-	const params = new URLSearchParams({ model: String(checkpointPath || "") });
+function createBubbaPreviewUrl(checkpointPath, modelFolder = "checkpoints") {
+	const params = new URLSearchParams({ model: String(checkpointPath || ""), type: modelFolder });
 	return `${PREVIEW_ROUTE}?${params.toString()}`;
 }
 
-function createCivitaiLookupUrl(checkpointPath) {
-	const params = new URLSearchParams({ model: String(checkpointPath || "") });
+function createCivitaiLookupUrl(checkpointPath, modelFolder = "checkpoints") {
+	const params = new URLSearchParams({ model: String(checkpointPath || ""), type: modelFolder });
 	return `${CIVITAI_LINK_ROUTE}?${params.toString()}`;
 }
 
-async function getCivitaiUrl(checkpointPath) {
+async function getCivitaiUrl(checkpointPath, modelFolder = getActiveModelFolder()) {
 	const key = String(checkpointPath || "").trim();
 	if (!key) {
 		return null;
 	}
 
-	if (civitaiLinkCache.has(key)) {
-		return rewriteCivitaiUrl(civitaiLinkCache.get(key));
+	const cacheKey = `${modelFolder}:${key}`;
+	if (civitaiLinkCache.has(cacheKey)) {
+		return rewriteCivitaiUrl(civitaiLinkCache.get(cacheKey));
 	}
 
 	try {
-		const response = await fetch(createCivitaiLookupUrl(key));
+		const response = await fetch(createCivitaiLookupUrl(key, modelFolder));
 		if (!response.ok) {
-			civitaiLinkCache.set(key, null);
+			civitaiLinkCache.set(cacheKey, null);
 			return null;
 		}
 		const payload = await response.json();
 		const url = typeof payload?.url === "string" ? payload.url : null;
-		civitaiLinkCache.set(key, url);
+		civitaiLinkCache.set(cacheKey, url);
 		return rewriteCivitaiUrl(url);
 	} catch {
-		civitaiLinkCache.set(key, null);
+		civitaiLinkCache.set(cacheKey, null);
 		return null;
 	}
 }
 
-function resolveFirstExistingPreview(checkpointPath, candidates) {
+function resolveFirstExistingPreview(checkpointPath, candidates, modelFolder = getActiveModelFolder()) {
 	return new Promise((resolve) => {
-		const flattened = [createBubbaPreviewUrl(checkpointPath)];
+		const flattened = [createBubbaPreviewUrl(checkpointPath, modelFolder)];
 		for (const candidate of candidates) {
-			flattened.push(...createCheckpointPreviewUrls(candidate));
+			flattened.push(...createCheckpointPreviewUrls(candidate, modelFolder));
 		}
 
 		const tryAt = (index) => {
@@ -613,17 +644,18 @@ function resolveFirstExistingPreview(checkpointPath, candidates) {
 	});
 }
 
-async function getResolvedPreviewUrl(checkpointPath) {
+async function getResolvedPreviewUrl(checkpointPath, modelFolder = getActiveModelFolder()) {
 	const key = normalizeSlashes(checkpointPath);
 	if (!key) {
 		return null;
 	}
-	if (previewUrlCache.has(key)) {
-		return previewUrlCache.get(key);
+	const cacheKey = `${modelFolder}:${key}`;
+	if (previewUrlCache.has(cacheKey)) {
+		return previewUrlCache.get(cacheKey);
 	}
-	const preview = await resolveFirstExistingPreview(key, buildPreviewCandidates(key));
+	const preview = await resolveFirstExistingPreview(key, buildPreviewCandidates(key), modelFolder);
 	const url = preview?.url || null;
-	previewUrlCache.set(key, url);
+	previewUrlCache.set(cacheKey, url);
 	return url;
 }
 
@@ -639,6 +671,7 @@ async function showPreviewForEntry(entryElement) {
 	}
 
 	const checkpointPath = entryElement?.dataset?.bubbaCkptPath;
+	const modelFolder = entryElement?.dataset?.bubbaModelFolder || getActiveModelFolder();
 	const candidates = buildPreviewCandidates(checkpointPath);
 	if (!candidates.length) {
 		hidePreviewPanel();
@@ -646,8 +679,8 @@ async function showPreviewForEntry(entryElement) {
 	}
 
 	const requestToken = ++previewRequestToken;
-	const previewUrl = await getResolvedPreviewUrl(checkpointPath);
-	if (requestToken !== previewRequestToken) {
+	const previewUrl = await getResolvedPreviewUrl(checkpointPath, modelFolder);
+	if (requestToken !== previewRequestToken || !entryElement.isConnected) {
 		return;
 	}
 	if (!previewUrl) {
@@ -780,7 +813,7 @@ function bindEntryPreviewButton(entryElement) {
 	});
 
 	entryElement.addEventListener("mouseenter", async () => {
-		const previewUrl = await getResolvedPreviewUrl(entryElement.dataset?.bubbaCkptPath);
+		const previewUrl = await getResolvedPreviewUrl(entryElement.dataset?.bubbaCkptPath, entryElement.dataset?.bubbaModelFolder || getActiveModelFolder());
 		markEntryPreviewState(entryElement, !!previewUrl);
 	});
 }
@@ -811,8 +844,9 @@ function bindEntryCivitaiButton(entryElement) {
 		event.stopPropagation();
 
 		const checkpointPath = entryElement.dataset?.bubbaCkptPath;
+		const modelFolder = entryElement.dataset?.bubbaModelFolder || getActiveModelFolder();
 		button.classList.add("is-loading");
-		const url = await getCivitaiUrl(checkpointPath);
+		const url = await getCivitaiUrl(checkpointPath, modelFolder);
 		button.classList.remove("is-loading");
 
 		if (!url) {
@@ -890,6 +924,7 @@ function buildQuickSection(title, paths, entryByPath, displayNameWithoutExtensio
 			const quickItem = document.createElement("div");
 			quickItem.className = "litemenu-entry bubba-ckpt-file bubba-ckpt-quick-item";
 			quickItem.dataset.bubbaCkptPath = path;
+			quickItem.dataset.bubbaModelFolder = sourceEntry.dataset?.bubbaModelFolder || getActiveModelFolder();
 			quickItem.setAttribute("data-value", path);
 			const fileLeaf = path.split("/").pop() || path;
 			quickItem.textContent = displayNameWithoutExtension(fileLeaf);
@@ -1020,13 +1055,14 @@ function positionMenu(menu) {
 	positionSharedMenuNearCursor(menu, app);
 }
 
-function buildCheckpointTreeMenu(menu, selectedCheckpointValue = "", checkpointWidget = null) {
+function buildCheckpointTreeMenu(menu, selectedCheckpointValue = "", checkpointWidget = null, modelFolder = "checkpoints") {
 	menu.classList.add("bubba-ckpt-menu");
 	applyMenuPreferences(menu);
 	activeMenuContext = {
 		menu,
 		selectedCheckpointValue,
 		checkpointWidget,
+		modelFolder,
 	};
 	const selectedNormalized = normalizeSlashes(selectedCheckpointValue);
 	const displayNameWithoutExtension = basenameWithoutExtension;
@@ -1071,6 +1107,7 @@ function buildCheckpointTreeMenu(menu, selectedCheckpointValue = "", checkpointW
 		}
 
 		entry.dataset.bubbaCkptPath = normalizedRawValue;
+		entry.dataset.bubbaModelFolder = modelFolder;
 		entryByPath.set(normalizedRawValue, entry);
 		entry.classList.remove("bubba-ckpt-selected");
 		if (selectedNormalized && normalizedRawValue === selectedNormalized) {
@@ -1264,7 +1301,7 @@ const ensureCheckpointMenuObserver = installLiteMenuObserver({
 		return isCheckpointWidget(node, widget);
 	},
 	onMenuOpen(menu, node, widget) {
-		buildCheckpointTreeMenu(menu, String(widget?.value ?? ""), widget);
+		buildCheckpointTreeMenu(menu, String(widget?.value ?? ""), widget, getModelFolderForWidget(node, widget));
 	},
 	onMenuClose() {
 		hidePreviewPanel();
@@ -1284,9 +1321,10 @@ function installCheckpointTieredMenus() {
 
 			const originalOnNodeCreated = nodeType.prototype.onNodeCreated;
 			nodeType.prototype.onNodeCreated = function onNodeCreatedWithTreeMenu() {
-				return typeof originalOnNodeCreated === "function"
+				const result = typeof originalOnNodeCreated === "function"
 					? originalOnNodeCreated.apply(this, arguments)
 					: undefined;
+				return result;
 			};
 		},
 	});

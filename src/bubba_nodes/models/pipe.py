@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+import torch
+
 from .metadata import BubbaMetadata
 
 
@@ -44,6 +46,19 @@ class BubbaPipe:
 
     def with_metadata(self, **changes: Any) -> "BubbaPipe":
         return self.updated(metadata=self.metadata.updated(**changes))
+
+
+def fork_latent(value):
+    """Copy latent tensors so each forked comparison pipe owns independent samples."""
+    if isinstance(value, torch.Tensor):
+        return value.clone()
+    if isinstance(value, dict):
+        return {key: fork_latent(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [fork_latent(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(fork_latent(item) for item in value)
+    return value
 
 
 def resolve_pipe_value(override: Any, pipe_value: Any, name: str):

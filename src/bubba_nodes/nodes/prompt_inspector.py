@@ -23,8 +23,8 @@ class BubbaPromptInspector(IO.ComfyNode):
             outputs=[
                 IO.Int.Output("token_count"),
                 IO.String.Output("duplicate_tags"),
-                IO.String.Output("conflict_warnings"),
                 IO.String.Output("formatted_preview"),
+                IO.String.Output("conflict_warnings"),
             ],
         )
 
@@ -38,8 +38,9 @@ class BubbaPromptInspector(IO.ComfyNode):
     def execute(cls, pipe=None, positive_prompt=None, negative_prompt=None):
         # TODO(optimize): Add optional fast-path mode that skips duplicate and conflict checks for very long prompts.
         source_pipe = BubbaPipe.coerce(pipe)
-        resolved_positive = positive_prompt if positive_prompt is not None else source_pipe.positive_prompt
-        resolved_negative = negative_prompt if negative_prompt is not None else source_pipe.negative_prompt
+        # Optional widgets send "" rather than None, so an empty field falls back to the pipe.
+        resolved_positive = positive_prompt if str(positive_prompt or "").strip() else source_pipe.positive_prompt
+        resolved_negative = negative_prompt if str(negative_prompt or "").strip() else source_pipe.negative_prompt
         positive_parts = cls._clean_parts(resolved_positive)
         negative_parts = cls._clean_parts(resolved_negative)
 
@@ -73,4 +74,4 @@ class BubbaPromptInspector(IO.ComfyNode):
         formatted_negative = ", ".join(dedupe_prompt_tokens(negative_parts))
         formatted_preview = f"Positive: {formatted_positive}\n\nNegative: {formatted_negative}\n\nToken count: {token_count}"
 
-        return IO.NodeOutput(token_count, duplicate_tags, conflict_warnings, formatted_preview)
+        return IO.NodeOutput(token_count, duplicate_tags, formatted_preview, conflict_warnings)

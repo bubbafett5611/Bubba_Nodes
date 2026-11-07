@@ -153,29 +153,45 @@ class TestBubbaTiledDiffusionUpscaler:
         assert seeds == [42, 42]
 
     def test_seam_fix_targets_boundaries(self):
-        regions = diffusion_module._seam_regions(1024, 1024, 512, 512, 64, "half_tile_plus_intersections")
+        bands = diffusion_module._seam_regions(1024, 1024, 512, 512, 64, "band_pass")
+        half_tiles = diffusion_module._seam_regions(1024, 1024, 512, 512, 64, "half_tile")
+        with_corners = diffusion_module._seam_regions(1024, 1024, 512, 512, 64, "half_tile_plus_intersections")
 
-        assert (480, 0, 544, 512) in regions
-        assert (0, 480, 512, 544) in regions
-        assert (480, 480, 544, 544) in regions
+        assert (480, 0, 544, 512) in bands
+        assert (0, 480, 512, 544) in bands
+        assert (256, 0, 768, 512) in half_tiles
+        assert (0, 256, 512, 768) in half_tiles
+        assert half_tiles == diffusion_module._seam_regions(1024, 1024, 512, 512, 0, "half_tile")
+        assert with_corners == half_tiles + [(256, 256, 768, 768)]
+        assert diffusion_module._seam_regions(1024, 1024, 512, 512, 0, "band_pass") == []
+
+    def test_explicit_latent_overrides_pipe_image(self, monkeypatch):
+        pipe_image = torch.zeros(1, 32, 48, 3)
+        explicit_latent = {"samples": torch.ones(1, 3, 16, 24)}
+        result_image = torch.ones(1, 64, 96, 3)
+        source_pipe = BubbaPipe(image=pipe_image, model=object(), vae=_IdentityVAE(), positive=[], negative=[])
+        initial = MagicMock(return_value=result_image)
+        monkeypatch.setattr(diffusion_module, "_initial_pixel_upscale", initial)
+        monkeypatch.setattr(diffusion_module, "_run_tiled_redraw", MagicMock(return_value=(result_image, 1)))
+
+        BubbaTiledDiffusionUpscaler().execute(
+            1, 1, 1.0, "euler", "normal", 0.2, 512, 512, 2.0, 32, "lanczos", pipe=source_pipe, latent=explicit_latent
+        )
+
+        assert torch.equal(initial.call_args.args[0], torch.ones(1, 16, 24, 3))
 
     def test_socket_order_and_registration(self):
         schema = BubbaTiledDiffusionUpscaler.GET_SCHEMA()
         required = [item.id for item in schema.inputs if not item.optional]
         optional = [item.id for item in schema.inputs if item.optional]
 
-        assert tuple(required)[:11] == (
+        assert tuple(required)[:6] == (
             "seed",
             "steps",
             "cfg",
             "sampler_name",
             "scheduler",
             "denoise",
-            "tile_width",
-            "tile_height",
-            "scale_by",
-            "overlap",
-            "resize_method",
         )
         assert tuple(optional) == ("pipe", "image", "latent", "metadata", "model", "vae", "positive", "negative")
         assert tuple(item.id for item in BubbaTiledDiffusionUpscaler.GET_SCHEMA().outputs) == (

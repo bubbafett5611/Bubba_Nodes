@@ -1,10 +1,9 @@
 import json
 from pathlib import Path
 from typing import Any, Mapping
+import torch
 
 from comfy_api.latest import IO, UI
-from PIL import Image
-from PIL.PngImagePlugin import PngInfo
 
 from ..compat.paths import get_full_path_or_raise, get_output_directory, get_temp_directory
 from ..models import BubbaMetadata, BubbaPipe
@@ -26,13 +25,20 @@ class BubbaSaveImage(IO.ComfyNode):
             category="Bubba Nodes/Image/Save",
             description="Saves images with workflow, A1111, and Bubba PNG metadata options.",
             inputs=[
+                pipe.Input("pipe", optional=True),
+                IO.Image.Input("image", optional=True),
+                metadata.Input("metadata", optional=True),
                 IO.String.Input("save_prefix", default=""),
+                IO.Combo.Input("file_format", options=["png", "exr", "avif"], default="png"),
+                IO.Combo.Input(
+                    "bit_depth",
+                    options=["8-bit", "16-bit", "16-bit float", "32-bit float", "8-bit YUV420", "10-bit YUV420"],
+                    default="8-bit",
+                ),
                 IO.Boolean.Input("preview_only", default=False),
                 IO.Boolean.Input("save_workflow_metadata", default=True),
                 IO.Boolean.Input("save_a1111_metadata", default=False),
-                pipe.Input("pipe", optional=True),
-                IO.Image.Input("images", optional=True),
-                metadata.Input("metadata", optional=True),
+                IO.Combo.Input("color_space", options=["sRGB", "linear", "HDR", "HDR PQ"], default="sRGB"),
             ],
             outputs=[pipe.Output("pipe"), metadata.Output("metadata"), IO.String.Output("saved_paths"), IO.String.Output("info")],
             hidden=[IO.Hidden.prompt, IO.Hidden.extra_pnginfo],
@@ -122,7 +128,8 @@ class BubbaSaveImage(IO.ComfyNode):
         return sampler
 
     @classmethod
-    def _find_checkpoint_name_in_prompt(cls, prompt: Any) -> str:
+    def _find_checkpoint_name_in_prompt(cls, prompt: Any, model_name: str = "") -> str:
+        """Return the prompt's checkpoint matching model_name, or the first one when no model is recorded."""
         if not isinstance(prompt, Mapping):
             return ""
         for node in prompt.values():
@@ -132,13 +139,14 @@ class BubbaSaveImage(IO.ComfyNode):
             if not isinstance(inputs, Mapping):
                 continue
             ckpt_name = str(inputs.get("ckpt_name", "") or "").strip()
-            if ckpt_name:
+            # A hash from a different checkpoint in the graph would mislabel the image.
+            if ckpt_name and (not model_name or checkpoint_display_name(ckpt_name) == model_name):
                 return ckpt_name
         return ""
 
     @classmethod
     def _resolve_a1111_model_fields(cls, metadata: BubbaMetadata, prompt: Any) -> tuple[str, str]:
-        checkpoint_name = cls._find_checkpoint_name_in_prompt(prompt)
+        checkpoint_name = cls._find_checkpoint_name_in_prompt(prompt, metadata.model_name)
         model_name = metadata.model_name or checkpoint_display_name(checkpoint_name)
         model_hash = ""
         if checkpoint_name:
@@ -173,57 +181,18 @@ class BubbaSaveImage(IO.ComfyNode):
             fields.append(f"Model hash: {model_hash}")
         if model_name:
             fields.append(f"Model: {model_name}")
+        if metadata.width > 0 and metadata.height > 0:
+            fields.append(f"Size: {metadata.width}x{metadata.height}")
+        if metadata.vae_name:
+            fields.append(f"VAE: {metadata.vae_name}")
         if metadata.clip_skip > 0:
             fields.append(f"Clip skip: {metadata.clip_skip}")
+        if metadata.loras:
+            fields.append(f"Lora hashes: \"{', '.join(f'{n}: {s[0]:g}' for n, s in zip(metadata.loras, metadata.lora_strengths))}\"")
 
         if fields:
             lines.append(", ".join(fields))
         return "\n".join(lines).strip()
-
-    @staticmethod
-    def _png_text_entry_matches(existing_value: str | None, expected_value: str) -> bool:
-        if existing_value == expected_value:
-            return True
-        if existing_value is None:
-            return False
-        try:
-            return json.loads(existing_value) == json.loads(expected_value)
-        except Exception:
-            return False
-
-    @staticmethod
-    def _embed_metadata_in_png(image_path: Path, text_entries: Mapping[str, str]) -> None:
-        if image_path.suffix.lower() != ".png" or not image_path.exists() or not text_entries:
-            return
-
-        with Image.open(image_path) as source:
-            existing_text = {str(key): value for key, value in source.info.items() if isinstance(value, str)}
-            if all(BubbaSaveImage._png_text_entry_matches(existing_text.get(str(key)), value) for key, value in text_entries.items()):
-                return
-
-            png_info = PngInfo()
-            for key, value in existing_text.items():
-                png_info.add_text(key, value)
-            for key, value in text_entries.items():
-                png_info.add_text(key, value)
-            source.save(image_path, pnginfo=png_info)
-
-    @classmethod
-    def _try_embed_metadata_in_saved_images(cls, save_result: dict, text_entries: Mapping[str, str]) -> list[str]:
-        failed_paths: list[str] = []
-        if not text_entries:
-            return failed_paths
-        for item in save_result.get("images", []):
-            if not isinstance(item, dict):
-                continue
-            path = cls._resolve_saved_image_path(item)
-            if path is None:
-                continue
-            try:
-                cls._embed_metadata_in_png(path, text_entries)
-            except Exception:
-                failed_paths.append(str(path))
-        return failed_paths
 
     @classmethod
     def _saved_paths_text(cls, save_result: dict) -> str:
@@ -257,13 +226,34 @@ class BubbaSaveImage(IO.ComfyNode):
         save_workflow_metadata=True,
         save_a1111_metadata=False,
         pipe=None,
-        images=None,
+        image=None,
         metadata=None,
         prompt=None,
         extra_pnginfo=None,
+        file_format="png",
+        bit_depth="8-bit",
+        color_space="sRGB",
     ):
         source_pipe = BubbaPipe.coerce(pipe)
-        resolved_images = resolve_pipe_value(images, source_pipe.image, "image")
+        resolved_images = resolve_pipe_value(image, source_pipe.image, "image")
+        if (
+            not isinstance(resolved_images, torch.Tensor)
+            or not resolved_images.is_floating_point()
+            or resolved_images.ndim != 4
+            or resolved_images.shape[-1] not in (1, 3, 4)
+            or any(size == 0 for size in resolved_images.shape)
+            or not torch.isfinite(resolved_images).all()
+        ):
+            raise ValueError("Saving requires a nonempty finite floating-point IMAGE batch with 1, 3, or 4 channels.")
+        if preview_only or file_format != "exr":
+            if torch.any(resolved_images < 0) or torch.any(resolved_images > 1):
+                raise ValueError("PNG, AVIF, and previews require pixels in [0, 1]; explicitly convert extended-range HDR first.")
+        if resolved_images.shape[-1] == 4 and (torch.any(resolved_images[..., 3] < 0) or torch.any(resolved_images[..., 3] > 1)):
+            raise ValueError("Straight alpha must be in [0, 1].")
+        if file_format == "avif" and resolved_images.shape[-1] == 4:
+            raise ValueError("Core AVIF encoding does not support alpha; use PNG or EXR for RGBA images.")
+        if file_format == "exr" and bit_depth == "16-bit float" and torch.any(resolved_images.abs() > 65504):
+            raise ValueError("Pixels exceed EXR half-float range; select 32-bit float.")
         input_metadata = BubbaMetadata.coerce(metadata if metadata is not None else source_pipe.metadata)
         metadata_warnings = cls._metadata_input_warnings(metadata is not None, input_metadata)
         normalized_metadata = input_metadata
@@ -285,11 +275,17 @@ class BubbaSaveImage(IO.ComfyNode):
             info = cls._format_info(True, saved_paths, metadata_warnings)
             return IO.NodeOutput(updated_pipe, normalized_metadata, saved_paths, info, ui=result)
 
-        result = UI.ImageSaveHelper.get_save_images_ui(
-            images=resolved_images,
-            filename_prefix=resolved_save_prefix,
-            cls=cls,
-        ).as_dict()
+        from ..compat.core_nodes import save_image_advanced
+
+        valid_depths = {"png": {"8-bit", "16-bit"}, "exr": {"16-bit float", "32-bit float"}, "avif": {"8-bit YUV420", "10-bit YUV420"}}
+        valid_spaces = {"png": {"sRGB"}, "exr": {"sRGB", "HDR", "linear"}, "avif": {"sRGB", "HDR", "HDR PQ"}}
+        if file_format not in valid_depths or bit_depth not in valid_depths[file_format] or color_space not in valid_spaces[file_format]:
+            raise ValueError("Unsupported image format, bit depth, or color-space combination.")
+        hidden = getattr(cls, "hidden", None)
+        if prompt is None:
+            prompt = getattr(hidden, "prompt", None)
+        if extra_pnginfo is None:
+            extra_pnginfo = getattr(hidden, "extra_pnginfo", None)
         png_text_entries = cls._build_png_text_entries(
             metadata_json_compact,
             save_workflow_metadata,
@@ -298,10 +294,33 @@ class BubbaSaveImage(IO.ComfyNode):
             prompt,
             extra_pnginfo,
         )
-        if png_text_entries:
-            failed_metadata_paths = cls._try_embed_metadata_in_saved_images(result, png_text_entries)
-            if failed_metadata_paths:
-                metadata_warnings.extend(f"Failed to embed PNG metadata in {path}" for path in failed_metadata_paths)
+        final_metadata = dict(extra_pnginfo or {}) if save_workflow_metadata else {}
+        final_metadata.pop("prompt", None)
+        final_metadata.update({key: value for key, value in png_text_entries.items() if key != "prompt"})
+        # Core serializes extra values as JSON; pass structured values once.
+        for key in tuple(final_metadata):
+            if key != "parameters" and isinstance(final_metadata[key], str):
+                try:
+                    final_metadata[key] = json.loads(final_metadata[key])
+                except (ValueError, TypeError):
+                    pass
+        settings = {"format": file_format, "bit_depth": bit_depth, "input_color_space": color_space}
+        if file_format == "avif":
+            settings.update(crf=18, save_mode={"save_mode": "separate"})
+        result = save_image_advanced(
+            resolved_images, resolved_save_prefix, settings, prompt if save_workflow_metadata else None, final_metadata
+        )
+        if file_format != "png":
+            from ..compat.runtime import metadata_enabled
+
+            if metadata_enabled():
+                for item in result.get("images", []):
+                    path = cls._resolve_saved_image_path(item)
+                    if path is not None:
+                        sidecar = path.with_suffix(".bubba.json")
+                        # Exclusive creation avoids overwriting an unrelated artifact.
+                        with sidecar.open("x", encoding="utf-8") as handle:
+                            handle.write(normalized_metadata.to_json(pretty=True))
         if metadata_warnings:
             result["metadata_warnings"] = metadata_warnings
         if metadata_json_pretty is not None:

@@ -41,7 +41,7 @@ function installDiscordWebhookNode() {
 					const button = this.widgets?.find((widget) => widget.name === "Send Latest Now");
 					if (button) button.disabled = true;
 					try {
-						const result = await postJson("/bubba/discord/send-staged", { staging_id: String(this.id) });
+						const result = await postJson("/bubba/discord/send-staged", { staging_id: this.bubbaStagingId || String(this.id) });
 						showToast("success", "Discord webhook", `Sent ${result.image_count} image(s) in ${result.message_count} message(s).`);
 					} catch (error) {
 						showToast("error", "Discord webhook", error.message || String(error));
@@ -52,7 +52,7 @@ function installDiscordWebhookNode() {
 
 				this.addWidget("button", "Clear Captured Images", null, async () => {
 					try {
-						const result = await postJson("/bubba/discord/clear-staged", { staging_id: String(this.id) });
+						const result = await postJson("/bubba/discord/clear-staged", { staging_id: this.bubbaStagingId || String(this.id) });
 						showToast("info", "Discord webhook", result.status === "cleared" ? "Captured images cleared." : "Nothing was captured.");
 					} catch (error) {
 						showToast("error", "Discord webhook", error.message || String(error));
@@ -65,6 +65,9 @@ function installDiscordWebhookNode() {
 				if (typeof originalOnExecuted === "function") {
 					originalOnExecuted.apply(this, arguments);
 				}
+				// Subgraph nodes execute under a path ID such as "12:5", not their local id.
+				const stagingId = Array.isArray(output?.discord_staging_id) ? output.discord_staging_id[0] : output?.discord_staging_id;
+				if (stagingId) this.bubbaStagingId = String(stagingId);
 				const status = Array.isArray(output?.discord_status) ? output.discord_status[0] : output?.discord_status;
 				const info = Array.isArray(output?.discord_info) ? output.discord_info[0] : output?.discord_info;
 				if (status === "error") {

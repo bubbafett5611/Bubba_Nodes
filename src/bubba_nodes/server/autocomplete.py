@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import tempfile
 import urllib.error
@@ -14,9 +15,6 @@ _route_registered = False
 _ARCHIVE_RAW_BASE_URL = "https://raw.githubusercontent.com/DraconicDragon/dbr-e621-lists-archive/main/tag-lists"
 _DEFAULT_DANBOORU_CSV_URL = f"{_ARCHIVE_RAW_BASE_URL}/danbooru/danbooru_2026-04-01_pt20-ia-dd.csv"
 _DEFAULT_E621_CSV_URL = f"{_ARCHIVE_RAW_BASE_URL}/e621/e621_2026-04-01_pt20-ia-ed.csv"
-_DEFAULT_LEGACY_MERGED_CSV_URL = (
-    "https://raw.githubusercontent.com/DraconicDragon1/danbooru-e621-autocomplete/main/danbooru_e621_merged.csv"
-)
 _MAX_CSV_DOWNLOAD_BYTES = 100 * 1024 * 1024
 _DOWNLOAD_CHUNK_BYTES = 1024 * 1024
 
@@ -32,14 +30,6 @@ class TagSource:
 def _repo_root() -> Path:
     # src/bubba_nodes/server/autocomplete.py -> repo root at parents[3]
     return Path(__file__).resolve().parents[3]
-
-
-def _local_csv_path() -> Path:
-    return _repo_root() / "web" / "comfyui" / "danbooru_e621_merged.csv"
-
-
-def _upstream_csv_url() -> str:
-    return os.getenv("BUBBA_UPSTREAM_CSV_URL", _DEFAULT_LEGACY_MERGED_CSV_URL)
 
 
 def _local_tags_dir() -> Path:
@@ -194,14 +184,16 @@ def register_autocomplete_routes() -> None:
     @routes.post("/bubba/sync_upstream_cache")
     async def bubba_sync_upstream_cache(_request):
         results = []
+        downloads = []
 
+        # Blocking downloads and writes run off the event loop. Replace files only after
+        # every source downloads so a failure cannot leave a mixed tag set.
         for source in _tag_sources():
             target = _local_tags_dir() / source.filename
             url = _tag_source_url(source)
 
             try:
-                payload = _download_upstream_csv(url)
-                _save_bytes_atomic(target, payload)
+                payload = await asyncio.to_thread(_download_upstream_csv, url)
             except urllib.error.HTTPError as error:
                 return web.json_response(
                     {
@@ -230,6 +222,7 @@ def register_autocomplete_routes() -> None:
                     status=500,
                 )
 
+            downloads.append((target, payload))
             results.append(
                 {
                     "source": source.name,
@@ -238,6 +231,12 @@ def register_autocomplete_routes() -> None:
                     "bytes": len(payload),
                 }
             )
+
+        try:
+            for target, payload in downloads:
+                await asyncio.to_thread(_save_bytes_atomic, target, payload)
+        except OSError as error:
+            return web.json_response({"status": "error", "error": f"Failed to save tag CSVs: {error}"}, status=500)
 
         return web.json_response(
             {

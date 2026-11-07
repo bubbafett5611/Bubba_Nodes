@@ -6,7 +6,7 @@ from comfy_api.latest import IO
 
 from ..models import BubbaMetadata, BubbaPipe
 from ..models.pipe import resolve_pipe_value
-from ..utils.image_ops import pil_to_tensor_like, tensor_sample_to_pil
+from ..utils.image_ops import pil_to_tensor_like, pipe_with_edited_image, tensor_sample_to_pil
 
 
 def _compose_overlay_text(
@@ -79,10 +79,13 @@ def _wrap_overlay_text_to_width(text: str, font, max_width: int) -> str:
 
 @lru_cache(maxsize=16)
 def _get_overlay_font(font_size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    try:
-        return ImageFont.truetype("arial.ttf", font_size)
-    except Exception:
-        return ImageFont.load_default()
+    # Arial is usual on Windows, DejaVu Sans on Linux; Pillow's scalable default keeps the requested size.
+    for name in ("arial.ttf", "DejaVuSans.ttf"):
+        try:
+            return ImageFont.truetype(name, font_size)
+        except OSError:
+            pass
+    return ImageFont.load_default(size=font_size)
 
 
 def _prepare_overlay_bar(text: str, font, max_text_w: int, pad_y: int):
@@ -196,20 +199,20 @@ class BubbaOverlayFromMetadata(IO.ComfyNode):
             category="Bubba Nodes/Image/Overlay",
             description="Adds an image overlay from Bubba metadata fields.",
             inputs=[
-                IO.Boolean.Input("show_model", default=False),
-                IO.Combo.Input("model_position", options=pos, default="top"),
-                IO.Boolean.Input("show_info", default=False),
-                IO.Combo.Input("info_position", options=pos, default="top"),
-                IO.Boolean.Input("show_positive", default=False),
-                IO.Combo.Input("positive_position", options=pos, default="bottom"),
-                IO.Boolean.Input("show_negative", default=False),
-                IO.Combo.Input("negative_position", options=pos, default="bottom"),
-                IO.String.Input("background_color", default="#000000AA"),
-                IO.Int.Input("font_size", default=40, min=10, max=1000, control_after_generate=False),
-                IO.Boolean.Input("overlay_mode", default=True),
                 pipe.Input("pipe", optional=True),
                 IO.Image.Input("image", optional=True),
                 metadata.Input("metadata", optional=True),
+                IO.String.Input("background_color", default="#000000AA"),
+                IO.Int.Input("font_size", default=40, min=10, max=1000, control_after_generate=False),
+                IO.Boolean.Input("show_model", default=False),
+                IO.Boolean.Input("show_info", default=False),
+                IO.Boolean.Input("show_positive", default=False),
+                IO.Boolean.Input("show_negative", default=False),
+                IO.Boolean.Input("overlay_mode", default=True),
+                IO.Combo.Input("model_position", options=pos, default="top"),
+                IO.Combo.Input("info_position", options=pos, default="top"),
+                IO.Combo.Input("positive_position", options=pos, default="bottom"),
+                IO.Combo.Input("negative_position", options=pos, default="bottom"),
             ],
             outputs=[pipe.Output("pipe"), IO.Image.Output("image"), metadata.Output("metadata")],
         )
@@ -264,4 +267,5 @@ class BubbaOverlayFromMetadata(IO.ComfyNode):
             font_size,
             overlay_mode,
         )
-        return IO.NodeOutput(source_pipe.updated(image=output_image, metadata=resolved_metadata), output_image, resolved_metadata)
+        updated_pipe = pipe_with_edited_image(source_pipe, resolved_image, output_image, metadata=resolved_metadata)
+        return IO.NodeOutput(updated_pipe, output_image, resolved_metadata)

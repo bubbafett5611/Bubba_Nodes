@@ -1,3 +1,5 @@
+import pytest
+import torch
 import json
 import re
 from pathlib import Path
@@ -16,7 +18,6 @@ from src.bubba_nodes.utils.progress import ProgressReporter
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_PATH = PROJECT_ROOT / "tests" / "fixtures" / "node_schema_compat.json"
-LEGACY_WORKFLOW_PATH = PROJECT_ROOT / "tests" / "fixtures" / "legacy_workflow_all_nodes.json"
 PRIVATE_COMFY_IMPORT_RE = re.compile(r"comfy_api\.(?:latest|v\d+_\d+_\d+)\._")
 INTERNAL_IMPORT_RE = re.compile(
     r"^\s*(?:from\s+(nodes|folder_paths|server|node_helpers|comfy(?:\.[\w.]+)?|comfy_extras(?:\.[\w.]+)?)|"
@@ -53,9 +54,27 @@ def test_node_schema_matches_golden_fixture():
     assert _schema_snapshot() == expected
 
 
+def test_all_nodes_follow_canonical_media_socket_order():
+    ranks = {kind: index for index, kind in enumerate(("BUBBA_PIPE", "IMAGE", "MASK", "LATENT", "BUBBA_METADATA", "MODEL", "CLIP", "VAE"))}
+    for node in V3_NODE_CLASSES:
+        schema = node.GET_SCHEMA()
+        for side in (schema.inputs, schema.outputs):
+            sequence = [ranks[item.io_type] for item in side if item.io_type in ranks]
+            assert sequence == sorted(sequence), (schema.node_id, [(item.id, item.io_type) for item in side])
+            assert not any(item.id in {"images", "latent_image"} for item in side), schema.node_id
+
+
+def test_frontend_local_imports_resolve():
+    root = PROJECT_ROOT / "web" / "comfyui"
+    for path in root.rglob("*.js"):
+        source = path.read_text(encoding="utf-8")
+        for relative in re.findall(r"(?:from\s*|import\s*\(\s*)[\"\'](\./[^\"\']+)[\"\']", source):
+            assert (path.parent / relative).is_file(), (path.name, relative)
+
+
 def test_manifest_declares_minimum_supported_comfyui_version():
     pyproject = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'requires-comfyui = ">=0.27.0"' in pyproject
+    assert 'requires-comfyui = ">=0.42.1"' in pyproject
 
 
 def test_no_underscored_comfy_api_imports():
@@ -76,7 +95,13 @@ def test_v3_registration_contains_only_native_node_classes():
     assert "make_v3_node" not in registry_text
     assert "compat.v3" not in registry_text
 
-    assert len(V3_NODE_CLASSES) == 37
+    from src.bubba_nodes.nodes import _NODE_SPECS
+
+    assert {(cls.__module__.split(".")[-1], cls.__name__) for cls in V3_NODE_CLASSES} == {
+        (spec.module_name, spec.class_name) for spec in _NODE_SPECS
+    }
+    ids = [cls.GET_SCHEMA().node_id for cls in V3_NODE_CLASSES]
+    assert len(ids) == len(set(ids))
     for node_class in V3_NODE_CLASSES:
         assert "comfy_api.latest" in (PROJECT_ROOT / Path(node_class.__module__.replace(".", "/") + ".py")).read_text(encoding="utf-8")
 
@@ -91,14 +116,9 @@ def test_node_modules_have_one_top_level_public_api_import():
         assert imports[0] < class_line, path.name
 
 
-def test_saved_legacy_workflow_class_ids_still_resolve_without_replacement():
+def test_current_registry_and_fixture_ids_agree():
     fixture_by_id = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
-    legacy_workflow = json.loads(LEGACY_WORKFLOW_PATH.read_text(encoding="utf-8"))
     v3_by_id = {cls.GET_SCHEMA().node_id: cls for cls in V3_NODE_CLASSES if hasattr(cls, "GET_SCHEMA")}
-
-    for node in legacy_workflow["nodes"]:
-        assert node["type"] in fixture_by_id
-        assert node["type"] in v3_by_id
 
     assert set(v3_by_id) == set(fixture_by_id)
 
@@ -120,24 +140,24 @@ def test_v3_save_passes_node_class_to_public_ui_helpers(monkeypatch):
         captured["preview_cls"] = cls
         return _Preview()
 
-    def _save_images_ui(images, filename_prefix, cls=None):
-        captured["save_cls"] = cls
-        return _Preview()
+    def _save_images_ui(images, prefix, settings, prompt, metadata):
+        captured["save_format"] = settings["format"]
+        return {"images": []}
 
     monkeypatch.setattr("src.bubba_nodes.nodes.save_image.UI.PreviewImage", _preview_image)
-    monkeypatch.setattr("src.bubba_nodes.nodes.save_image.UI.ImageSaveHelper.get_save_images_ui", _save_images_ui)
+    monkeypatch.setattr("src.bubba_nodes.compat.core_nodes.save_image_advanced", _save_images_ui)
 
-    BubbaSaveImage.execute(images=[object()], preview_only=True)
-    BubbaSaveImage.execute(images=[object()], preview_only=False)
+    BubbaSaveImage.execute(image=torch.zeros(1, 8, 8, 3), preview_only=True)
+    BubbaSaveImage.execute(image=torch.zeros(1, 8, 8, 3), preview_only=False)
 
-    assert captured == {"preview_cls": BubbaSaveImage, "save_cls": BubbaSaveImage}
+    assert captured == {"preview_cls": BubbaSaveImage, "save_format": "png"}
 
 
 def test_frontend_extensions_reference_current_output_contracts():
     web_root = PROJECT_ROOT / "web" / "comfyui"
     metadata_debug = (web_root / "metadata_debug_node.js").read_text(encoding="utf-8")
     view_text = (web_root / "view_text_node.js").read_text(encoding="utf-8")
-    image_compare = (web_root / "image_compare_node.js").read_text(encoding="utf-8")
+    image_compare = (PROJECT_ROOT / "src/bubba_nodes/nodes/image_compare.py").read_text(encoding="utf-8")
     checkpoint_menu = (web_root / "checkpoint_menu.js").read_text(encoding="utf-8")
     lora_menu = (web_root / "lora_menu.js").read_text(encoding="utf-8")
     warnings = (web_root / "save_result_warnings.js").read_text(encoding="utf-8")
@@ -148,15 +168,22 @@ def test_frontend_extensions_reference_current_output_contracts():
     assert "BubbaViewText" in view_text
     assert "output?.text" in view_text
     assert "BubbaImageCompare" in image_compare
-    assert "b64_a" in image_compare and "b64_b" in image_compare
+    assert "IO.ImageCompare.Input" in image_compare
+    assert not (web_root / "image_compare_node.js").exists()
     assert "BubbaModelCompareLoader" in checkpoint_menu
+    assert "BubbaDiffusionModelLoader" in checkpoint_menu
+    assert "BubbaDiffusionComboLoader" in checkpoint_menu
+    assert "BubbaDiffusionModelCompareLoader" in checkpoint_menu
+    assert "BubbaSaveModelPreview" in checkpoint_menu
+    assert "diffusion_model_name" in checkpoint_menu
+    assert "diffusion_models" in checkpoint_menu
     assert "model_[1-4]" in checkpoint_menu
     assert "BubbaLoraLoader" in lora_menu
     assert "metadata_warnings" in warnings
     assert "BubbaSeedControl" in seed_button
     assert "Manual Random Seed" in seed_button
-    assert "migrateLegacySeedControlOutputs" in seed_button
-    assert "link.origin_slot -= 2" in seed_button
+    assert "migrateLegacySeedControlOutputs" not in seed_button
+    assert "link.origin_slot -= 2" not in seed_button
 
 
 def test_internal_comfy_imports_stay_inside_compat_boundary():
@@ -209,6 +236,20 @@ def test_conditioning_multiply_preserves_pipe_and_delegates(monkeypatch):
     assert "mode=both" in info
 
 
+def test_conditioning_multiply_single_branch_does_not_require_the_other(monkeypatch):
+    positive = [("positive", {})]
+    monkeypatch.setattr(
+        "src.bubba_nodes.nodes.conditioning_multiply.multiply_conditioning", lambda conditioning, multiplier: [("scaled", {})]
+    )
+
+    _pipe, _metadata, result_positive, result_negative, _info = BubbaConditioningMultiply().execute(2.0, 1.0, "positive", positive=positive)
+
+    assert result_positive == [("scaled", {})]
+    assert result_negative is None
+    with pytest.raises(ValueError, match="negative conditioning"):
+        BubbaConditioningMultiply().execute(2.0, 1.0, "both", positive=positive)
+
+
 def test_sampler_preserves_quantized_or_offloaded_model_identity(monkeypatch):
     model = SimpleQuantizedModel()
     latent_in = {"samples": object()}
@@ -230,7 +271,7 @@ def test_sampler_preserves_quantized_or_offloaded_model_identity(monkeypatch):
         model=model,
         positive=[],
         negative=[],
-        latent_image=latent_in,
+        latent=latent_in,
     )
 
     assert pipe.model is model
@@ -338,8 +379,9 @@ def test_register_all_routes_dispatches_each_registration(monkeypatch):
     monkeypatch.setattr(server, "register_checkpoint_preview_route", lambda: calls.append("checkpoint"))
     monkeypatch.setattr(server, "register_autocomplete_routes", lambda: calls.append("autocomplete"))
     monkeypatch.setattr(server, "register_discord_webhook_routes", lambda: calls.append("discord"))
+    monkeypatch.setattr(server, "register_immich_routes", lambda: calls.append("immich"))
 
     server.register_all_routes()
     server.register_all_routes()
 
-    assert calls == ["checkpoint", "autocomplete", "discord", "checkpoint", "autocomplete", "discord"]
+    assert calls == ["checkpoint", "autocomplete", "discord", "immich"] * 2

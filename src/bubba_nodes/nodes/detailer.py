@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from collections import Counter
 from typing import Any
@@ -17,6 +18,7 @@ from ..utils.detailer_core import composite_crop, crop_conditioning, crop_image
 from ..utils.detailer_masks import (
     bbox_to_mask,
     label_allowed,
+    mask_bounds,
     parse_label_filter,
     plan_crop,
     postprocess_mask,
@@ -34,24 +36,9 @@ class BubbaDetailer(IO.ComfyNode):
         i, f = IO.Int.Input, IO.Float.Input
         pipe, metadata = IO.Custom("BUBBA_PIPE"), IO.Custom("BUBBA_METADATA")
         inputs = [
-            IO.Combo.Input("detector_model_name", options=detector_dropdown_values()),
-            f("confidence", default=0.3, min=0.01, max=1, step=0.01),
-            i("mask_dilation", default=4, min=-64, max=128),
-            i("mask_blur", default=4, min=0, max=64),
-            i("inpaint_padding", default=32, min=0, max=256),
-            IO.Boolean.Input("force_square_crop", default=False),
-            i("guide_size", default=512, min=64, max=4096, step=8),
-            IO.Boolean.Input("guide_size_for", default=True, label_on="bbox", label_off="crop"),
-            i("max_size", default=1024, min=64, max=4096, step=8),
-            i("seed", default=0, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True),
-            i("steps", default=20, min=1, max=10000),
-            f("cfg", default=7, min=0, max=100, step=0.1, round=0.01),
-            IO.Combo.Input("sampler_name", options=sampler_names()),
-            IO.Combo.Input("scheduler", options=scheduler_names()),
-            f("denoise", default=0.45, min=0, max=1, step=0.01),
-            i("max_detections", default=5, min=1, max=50),
             pipe.Input("pipe", optional=True),
             IO.Image.Input("image", optional=True),
+            IO.Mask.Input("mask", optional=True, tooltip="Region to refine when use_mask is on. Falls back to the pipe mask."),
             metadata.Input("metadata", optional=True),
             IO.Model.Input("model", optional=True),
             IO.Clip.Input("clip", optional=True),
@@ -59,12 +46,30 @@ class BubbaDetailer(IO.ComfyNode):
             IO.Conditioning.Input("positive", optional=True),
             IO.Conditioning.Input("negative", optional=True),
             IO.String.Input("detail_positive", default="", multiline=True, optional=True, extra_dict={"bubba.autocomplete": {}}),
+            IO.String.Input("include_labels", default="", optional=True),
+            IO.String.Input("exclude_labels", default="", optional=True),
+            IO.String.Input("label_denoise", default="", optional=True, tooltip="Per-label denoise overrides, e.g. face:0.35, hand:0.6."),
             IO.String.Input(
                 "detail_negative", default="", multiline=True, optional=True, extra_dict={"bubba.autocomplete": {"group": "negative"}}
             ),
-            IO.String.Input("include_labels", default="", optional=True),
-            IO.String.Input("exclude_labels", default="", optional=True),
+            i("seed", default=0, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True),
+            i("steps", default=20, min=1, max=10000),
+            f("cfg", default=7, min=0, max=100, step=0.1, round=0.01),
+            IO.Combo.Input("sampler_name", options=sampler_names()),
+            IO.Combo.Input("scheduler", options=scheduler_names()),
+            f("denoise", default=0.45, min=0, max=1, step=0.01),
+            IO.Combo.Input("detector_model_name", options=detector_dropdown_values()),
+            f("confidence", default=0.3, min=0.01, max=1, step=0.01),
+            i("mask_dilation", default=4, min=-64, max=128),
+            i("mask_blur", default=4, min=0, max=64),
+            i("inpaint_padding", default=32, min=0, max=256),
+            i("guide_size", default=512, min=64, max=4096, step=8),
+            i("max_size", default=1024, min=64, max=4096, step=8),
+            i("max_detections", default=5, min=1, max=50),
+            IO.Boolean.Input("force_square_crop", default=False),
+            IO.Boolean.Input("guide_size_for", default=True, label_on="bbox", label_off="crop"),
             IO.Boolean.Input("inpaint_model", default=False, optional=True),
+            IO.Boolean.Input("use_mask", default=False, optional=True, tooltip="Refine the mask region instead of running the detector."),
         ]
         return IO.Schema(
             node_id="BubbaDetailer",
@@ -102,6 +107,7 @@ class BubbaDetailer(IO.ComfyNode):
         max_detections,
         pipe=None,
         image=None,
+        mask=None,
         metadata=None,
         model=None,
         clip=None,
@@ -113,6 +119,8 @@ class BubbaDetailer(IO.ComfyNode):
         include_labels="",
         exclude_labels="",
         inpaint_model=False,
+        use_mask=False,
+        label_denoise="",
     ):
         source_pipe = BubbaPipe.coerce(pipe)
         resolved_image = resolve_pipe_value(image, source_pipe.image, "image")
@@ -120,7 +128,12 @@ class BubbaDetailer(IO.ComfyNode):
         resolved_vae = resolve_pipe_value(vae, source_pipe.vae, "vae")
         resolved_clip = clip if clip is not None else source_pipe.clip
         start_time = time.perf_counter()
-        mode, detector_path, detector = load_detector(detector_model_name)
+        if use_mask:
+            mode, detector = "mask", None
+            region_mask = resolve_pipe_value(mask, source_pipe.mask, "mask")
+        else:
+            mode, detector_path, detector = load_detector(detector_model_name)
+        denoise_by_label = cls._parse_label_denoise(label_denoise)
         resolved_positive, resolved_negative = cls._resolve_conditioning(
             positive if positive is not None else source_pipe.positive,
             negative if negative is not None else source_pipe.negative,
@@ -139,7 +152,10 @@ class BubbaDetailer(IO.ComfyNode):
 
         for batch_index, sample in enumerate(resolved_image):
             working = sample.unsqueeze(0).clone()
-            detections, fallbacks = cls._detect_sample(detector, working, mode, confidence, include_labels, exclude_labels)
+            if use_mask:
+                detections, fallbacks = cls._mask_detections(region_mask, batch_index, working.shape[1], working.shape[2]), 0
+            else:
+                detections, fallbacks = cls._detect_sample(detector, working, mode, confidence, include_labels, exclude_labels)
             fallback_count += fallbacks
             detections = sorted_detections(detections)
             total_matched += len(detections)
@@ -154,12 +170,12 @@ class BubbaDetailer(IO.ComfyNode):
                     resolved_vae,
                     resolved_positive,
                     resolved_negative,
-                    int(seed) + batch_index + detection_index,
+                    int(seed) + batch_index * int(max_detections) + detection_index,
                     int(steps),
                     float(cfg),
                     sampler_name,
                     scheduler,
-                    float(denoise),
+                    denoise_by_label.get(detection.label.lower(), float(denoise)),
                     int(mask_dilation),
                     int(mask_blur),
                     int(inpaint_padding),
@@ -217,11 +233,38 @@ class BubbaDetailer(IO.ComfyNode):
             encode_conditioning(clip, detail_negative) if has_negative_override or negative is None else negative,
         )
 
+    @staticmethod
+    def _parse_label_denoise(text: str) -> dict[str, float]:
+        overrides = {}
+        for item in re.split(r"[,\n]", str(text or "")):
+            label, separator, value = item.partition(":")
+            if separator and label.strip():
+                overrides[label.strip().lower()] = float(value)
+        return overrides
+
+    @staticmethod
+    def _mask_detections(mask: torch.Tensor, batch_index: int, height: int, width: int) -> list[DetailerDetection]:
+        masks = mask.reshape(-1, mask.shape[-2], mask.shape[-1])
+        region = masks[batch_index % masks.shape[0]].float()
+        if tuple(region.shape) != (height, width):
+            region = F.interpolate(region[None, None], size=(height, width), mode="bilinear", align_corners=False)[0, 0]
+        bounds = mask_bounds(region)
+        if bounds is None:
+            return []
+        return [
+            DetailerDetection(
+                label="mask", confidence=1.0, bbox_xyxy=bounds, mask=region.clamp(0.0, 1.0), area=int((region > 0.001).sum().item())
+            )
+        ]
+
     @classmethod
     def _detect_sample(cls, detector, image: torch.Tensor, mode: str, confidence: float, include_labels: str, exclude_labels: str):
         height, width = image.shape[1], image.shape[2]
         image_np = np.clip(image[0].detach().cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
-        results = detector(image_np, conf=float(confidence), verbose=False)
+        # Ultralytics reads numpy arrays as OpenCV BGR. Retina masks are returned at the
+        # source resolution instead of the letterboxed inference size.
+        image_bgr = np.ascontiguousarray(image_np[..., 2::-1])
+        results = detector(image_bgr, conf=float(confidence), verbose=False, retina_masks=True)
         result = results[0] if isinstance(results, (list, tuple)) else results
         include = parse_label_filter(include_labels)
         exclude = parse_label_filter(exclude_labels)
@@ -277,9 +320,8 @@ class BubbaDetailer(IO.ComfyNode):
 
         data = getattr(masks, "data", None)
         if data is not None:
-            mask_list = cls._tensor_to_list(data)
-            if index < len(mask_list):
-                mask = torch.as_tensor(mask_list[index], dtype=torch.float32)
+            if index < len(data):
+                mask = torch.as_tensor(data[index]).detach().to(device="cpu", dtype=torch.float32)
                 if tuple(mask.shape[-2:]) != (height, width):
                     mask = F.interpolate(
                         mask.unsqueeze(0).unsqueeze(0), size=(height, width), mode="bilinear", align_corners=False
