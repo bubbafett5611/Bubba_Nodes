@@ -3793,6 +3793,11 @@
         "optional": false
       },
       {
+        "name": "content_rating",
+        "type": "COMBO",
+        "optional": false
+      },
+      {
         "name": "preview_only",
         "type": "BOOLEAN",
         "optional": false
@@ -3808,8 +3813,18 @@
         "optional": false
       },
       {
+        "name": "nsfw_yolo_boxes",
+        "type": "BOOLEAN",
+        "optional": false
+      },
+      {
         "name": "color_space",
         "type": "COMBO",
+        "optional": false
+      },
+      {
+        "name": "nsfw_model_dir",
+        "type": "STRING",
         "optional": false
       }
     ],

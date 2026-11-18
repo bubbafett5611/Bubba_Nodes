@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 import numpy as np
 import torch
 from comfy_api.latest import IO
@@ -166,8 +168,19 @@ class BubbaXYSweep(IO.ComfyNode):
         reference = cells[0]
         grid = torch.from_numpy(np.asarray(sheet, dtype=np.float32) / 255.0).to(device=reference.device, dtype=reference.dtype).unsqueeze(0)
         summary = "XY sweep " + " | ".join(", ".join(labels) for labels in (x_labels, y_labels) if labels)
+        # sweep_index -1 marks the sheet; BubbaSaveImage numbers the cells when it saves the cells batch.
         metadata = source_pipe.metadata.updated(
-            seed=seed, steps=steps, cfg=cfg, sampler_name=sampler_name, scheduler=scheduler, denoise=denoise, notes=summary
+            seed=seed,
+            steps=steps,
+            cfg=cfg,
+            sampler_name=sampler_name,
+            scheduler=scheduler,
+            denoise=denoise,
+            notes=summary,
+            sweep_id=uuid.uuid4().hex[:16],
+            sweep_x_labels=x_labels,
+            sweep_y_labels=y_labels,
+            sweep_index=-1,
         )
         result_pipe = source_pipe.updated(
             model=resolved_model,

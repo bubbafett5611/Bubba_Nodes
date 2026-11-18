@@ -125,3 +125,35 @@ def test_lora_strength_axis_needs_a_lora(sweep_calls):
     pipe = BubbaPipe(model=object(), clip=_Clip(), vae=_Vae(), positive=[], negative=[], latent={"samples": torch.zeros(1, 4, 2, 3)})
     with pytest.raises(ValueError, match="sweep_lora"):
         _run(pipe=pipe, x_axis="lora_strength", x_values="1", y_axis="none")
+
+
+def test_sweep_metadata_carries_id_and_axis_labels(sweep_calls):
+    metadata = _run().result[3]
+    assert len(metadata.sweep_id) == 16
+    assert metadata.sweep_x_labels == ["cfg=4", "cfg=6"]
+    assert metadata.sweep_y_labels == ["steps=10", "steps=15", "steps=20"]
+    assert metadata.sweep_index == -1
+    assert _run().result[3].sweep_id != metadata.sweep_id
+
+
+def test_save_numbers_sweep_cells_but_not_the_sheet(sweep_calls, monkeypatch, tmp_path):
+    import src.bubba_nodes.nodes.save_image as save_image_module
+    from src.bubba_nodes.nodes.save_image import BubbaSaveImage
+
+    saved = []
+
+    def fake_save(images, prefix, settings, prompt, metadata):
+        saved.append((images.shape[0], metadata["bubba_metadata"]["sweep_index"]))
+        return {"images": [{"filename": f"cell_{len(saved)}.png", "subfolder": "", "type": "output"}]}
+
+    monkeypatch.setattr("src.bubba_nodes.compat.core_nodes.save_image_advanced", fake_save)
+    monkeypatch.setattr(save_image_module, "get_output_directory", lambda: tmp_path)
+    _, grid, cells, metadata, _ = _run().result
+
+    result = BubbaSaveImage.execute(image=cells, metadata=metadata, save_prefix="sweep", save_workflow_metadata=False)
+    assert saved == [(1, index) for index in range(6)]
+    assert len(result.ui["images"]) == 6
+
+    saved.clear()
+    BubbaSaveImage.execute(image=grid, metadata=metadata, save_prefix="sweep", save_workflow_metadata=False)
+    assert saved == [(1, -1)]

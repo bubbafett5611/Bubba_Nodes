@@ -9,6 +9,8 @@ from ..compat.paths import get_full_path_or_raise, get_output_directory, get_tem
 from ..models import BubbaMetadata, BubbaPipe
 from ..models.pipe import resolve_pipe_value
 from ..utils.checkpointing import checkpoint_display_name, checkpoint_short_hash
+from ..utils.content_rating import RATING_MODES, rate_images
+from ..utils.image_ops import tensor_sample_to_pil
 from ..utils.paths import sanitize_relative_save_prefix
 
 _DEFAULT_METADATA_DICT = BubbaMetadata().to_dict()
@@ -23,7 +25,11 @@ class BubbaSaveImage(IO.ComfyNode):
             node_id="BubbaSaveImage",
             display_name="Bubba Save Image",
             category="Bubba Nodes/Image/Save",
-            description="Saves images with workflow, A1111, and Bubba PNG metadata options.",
+            description=(
+                "Saves images with workflow, A1111, and Bubba PNG metadata options. content_rating runs the NudeNet + WD "
+                "tagger ensemble per image (YOLO breast/nipple boxes only locate) and stores the rating and regions in "
+                "Bubba metadata for Bubba Media Viewer."
+            ),
             inputs=[
                 pipe.Input("pipe", optional=True),
                 IO.Image.Input("image", optional=True),
@@ -35,10 +41,26 @@ class BubbaSaveImage(IO.ComfyNode):
                     options=["8-bit", "16-bit", "16-bit float", "32-bit float", "8-bit YUV420", "10-bit YUV420"],
                     default="8-bit",
                 ),
+                IO.Combo.Input(
+                    "content_rating",
+                    options=RATING_MODES,
+                    default="strict",
+                    tooltip="Rate each saved image for NSFW content (off skips the models). Strict = nudity only.",
+                ),
                 IO.Boolean.Input("preview_only", default=False),
                 IO.Boolean.Input("save_workflow_metadata", default=True),
                 IO.Boolean.Input("save_a1111_metadata", default=False),
+                IO.Boolean.Input(
+                    "nsfw_yolo_boxes",
+                    default=True,
+                    tooltip="Add breastboxAdetailer / nipples YOLO boxes as blur locations (they never decide the rating).",
+                ),
                 IO.Combo.Input("color_space", options=["sRGB", "linear", "HDR", "HDR PQ"], default="sRGB"),
+                IO.String.Input(
+                    "nsfw_model_dir",
+                    default="",
+                    tooltip="Folder with 640m.onnx and wd-vit-tagger-v3.onnx. Empty = %APPDATA%/Bubba Media Viewer/models/nsfw (shared with the viewer).",
+                ),
             ],
             outputs=[pipe.Output("pipe"), metadata.Output("metadata"), IO.String.Output("saved_paths"), IO.String.Output("info")],
             hidden=[IO.Hidden.prompt, IO.Hidden.extra_pnginfo],
@@ -63,6 +85,14 @@ class BubbaSaveImage(IO.ComfyNode):
         if not metadata_was_connected or cls._has_generation_metadata(metadata):
             return []
         return ["Bubba metadata input is connected but contains no model, prompt, sampler, seed, or LoRA data."]
+
+    @staticmethod
+    def _is_sweep_cell_batch(metadata: BubbaMetadata, images: torch.Tensor) -> bool:
+        """An XY sweep's cells batch: one image per grid cell, not yet numbered."""
+        if not metadata.sweep_id or metadata.sweep_index != -1 or not metadata.sweep_x_labels:
+            return False
+        cell_count = len(metadata.sweep_x_labels) * max(1, len(metadata.sweep_y_labels))
+        return cell_count > 1 and images.shape[0] == cell_count
 
     @staticmethod
     def _resolve_base_dir(image_type: str) -> Path:
@@ -233,6 +263,9 @@ class BubbaSaveImage(IO.ComfyNode):
         file_format="png",
         bit_depth="8-bit",
         color_space="sRGB",
+        content_rating="off",
+        nsfw_yolo_boxes=True,
+        nsfw_model_dir="",
     ):
         source_pipe = BubbaPipe.coerce(pipe)
         resolved_images = resolve_pipe_value(image, source_pipe.image, "image")
@@ -262,7 +295,6 @@ class BubbaSaveImage(IO.ComfyNode):
         normalized_metadata = normalized_metadata.updated(save_prefix=resolved_save_prefix)
         updated_pipe = source_pipe.updated(image=resolved_images, metadata=normalized_metadata)
         has_metadata = not cls._is_default_metadata(normalized_metadata)
-        metadata_json_compact = normalized_metadata.to_json(pretty=False) if has_metadata else None
         metadata_json_pretty = normalized_metadata.to_json(pretty=True) if has_metadata else None
 
         if preview_only:
@@ -286,41 +318,73 @@ class BubbaSaveImage(IO.ComfyNode):
             prompt = getattr(hidden, "prompt", None)
         if extra_pnginfo is None:
             extra_pnginfo = getattr(hidden, "extra_pnginfo", None)
-        png_text_entries = cls._build_png_text_entries(
-            metadata_json_compact,
-            save_workflow_metadata,
-            save_a1111_metadata,
-            normalized_metadata,
-            prompt,
-            extra_pnginfo,
-        )
-        final_metadata = dict(extra_pnginfo or {}) if save_workflow_metadata else {}
-        final_metadata.pop("prompt", None)
-        final_metadata.update({key: value for key, value in png_text_entries.items() if key != "prompt"})
-        # Core serializes extra values as JSON; pass structured values once.
-        for key in tuple(final_metadata):
-            if key != "parameters" and isinstance(final_metadata[key], str):
-                try:
-                    final_metadata[key] = json.loads(final_metadata[key])
-                except (ValueError, TypeError):
-                    pass
         settings = {"format": file_format, "bit_depth": bit_depth, "input_color_space": color_space}
         if file_format == "avif":
             settings.update(crf=18, save_mode={"save_mode": "separate"})
-        result = save_image_advanced(
-            resolved_images, resolved_save_prefix, settings, prompt if save_workflow_metadata else None, final_metadata
-        )
-        if file_format != "png":
-            from ..compat.runtime import metadata_enabled
 
-            if metadata_enabled():
-                for item in result.get("images", []):
-                    path = cls._resolve_saved_image_path(item)
-                    if path is not None:
-                        sidecar = path.with_suffix(".bubba.json")
-                        # Exclusive creation avoids overwriting an unrelated artifact.
-                        with sidecar.open("x", encoding="utf-8") as handle:
-                            handle.write(normalized_metadata.to_json(pretty=True))
+        def save_batch(images, batch_metadata: BubbaMetadata) -> dict:
+            batch_json = None if cls._is_default_metadata(batch_metadata) else batch_metadata.to_json(pretty=False)
+            png_text_entries = cls._build_png_text_entries(
+                batch_json,
+                save_workflow_metadata,
+                save_a1111_metadata,
+                batch_metadata,
+                prompt,
+                extra_pnginfo,
+            )
+            final_metadata = dict(extra_pnginfo or {}) if save_workflow_metadata else {}
+            final_metadata.pop("prompt", None)
+            final_metadata.update({key: value for key, value in png_text_entries.items() if key != "prompt"})
+            # Core serializes extra values as JSON; pass structured values once.
+            for key in tuple(final_metadata):
+                if key != "parameters" and isinstance(final_metadata[key], str):
+                    try:
+                        final_metadata[key] = json.loads(final_metadata[key])
+                    except (ValueError, TypeError):
+                        pass
+            batch_result = save_image_advanced(
+                images, resolved_save_prefix, settings, prompt if save_workflow_metadata else None, final_metadata
+            )
+            if file_format != "png":
+                from ..compat.runtime import metadata_enabled
+
+                if metadata_enabled():
+                    for item in batch_result.get("images", []):
+                        path = cls._resolve_saved_image_path(item)
+                        if path is not None:
+                            sidecar = path.with_suffix(".bubba.json")
+                            # Exclusive creation avoids overwriting an unrelated artifact.
+                            with sidecar.open("x", encoding="utf-8") as handle:
+                                handle.write(batch_metadata.to_json(pretty=True))
+            return batch_result
+
+        per_image: list[dict] = [{} for _ in range(resolved_images.shape[0])]
+        if cls._is_sweep_cell_batch(normalized_metadata, resolved_images):
+            # Each XY sweep cell records its grid position so viewers can rebuild the labelled grid.
+            for index, fields in enumerate(per_image):
+                fields["sweep_index"] = index
+        if file_format == "png" and content_rating != "off":
+            ratings, rating_warnings = rate_images(
+                [tensor_sample_to_pil(sample) for sample in resolved_images],
+                content_rating,
+                nsfw_model_dir,
+                bool(nsfw_yolo_boxes),
+            )
+            metadata_warnings = metadata_warnings + rating_warnings
+            for fields, rating in zip(per_image, ratings or []):
+                fields.update(rating)
+
+        if any(per_image):
+            result = {}
+            for index, fields in enumerate(per_image):
+                saved = save_batch(resolved_images[index : index + 1], normalized_metadata.updated(**fields))
+                for key, value in saved.items():
+                    if isinstance(value, list):
+                        result.setdefault(key, []).extend(value)
+                    else:
+                        result.setdefault(key, value)
+        else:
+            result = save_batch(resolved_images, normalized_metadata)
         if metadata_warnings:
             result["metadata_warnings"] = metadata_warnings
         if metadata_json_pretty is not None:
