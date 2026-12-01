@@ -4,7 +4,7 @@ __all__ = ["WEB_DIRECTORY", "comfy_entrypoint"]
 
 __author__ = "BubbaNodes"
 __email__ = "metalgfx@gmail.com"
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 WEB_DIRECTORY = "./web"
 
