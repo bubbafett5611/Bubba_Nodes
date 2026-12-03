@@ -320,7 +320,7 @@
     ]
   },
   "BubbaFilename": {
-    "display_name": "Bubba Filename Builder",
+    "display_name": "Bubba Filename",
     "category": "Bubba Nodes/Workflow",
     "inputs": [
       {
@@ -334,12 +334,7 @@
         "optional": true
       },
       {
-        "name": "character_name",
-        "type": "STRING",
-        "optional": false
-      },
-      {
-        "name": "scene_name",
+        "name": "name",
         "type": "STRING",
         "optional": false
       }

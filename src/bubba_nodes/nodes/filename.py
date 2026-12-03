@@ -1,27 +1,15 @@
 from comfy_api.latest import IO
 
 from ..models import BubbaMetadata, BubbaPipe
-from ..utils.paths import sanitize_path_component
-
-
-def _sanitize_folder_path(value: str, fallback: str) -> str:
-    parts = []
-    for part in str(value or "").replace("\\", "/").split("/"):
-        candidate = part.strip()
-        if not candidate or candidate in {".", ".."}:
-            continue
-        clean = sanitize_path_component(candidate, "")
-        if clean:
-            parts.append(clean)
-    return "/".join(parts) if parts else fallback
+from ..utils.paths import DEFAULT_SAVE_PREFIX, sanitize_relative_save_prefix
 
 
 class BubbaFilename(IO.ComfyNode):
-    """
-    Builds a file path string in the format: <character_name>/<scene_name>
-    Spaces are replaced with underscores and characters invalid in file paths are removed.
-    Slashes in the character name are preserved as relative subfolder separators.
-    If sanitization produces an empty string, falls back to "Character" or "Scene".
+    """Sets a sanitized relative save prefix on the metadata and pipe.
+
+    The node id stays ``BubbaFilename`` so saved workflows keep loading. Older
+    workflows stored two widget values here; ComfyUI maps the first one onto
+    ``name`` and drops the second.
     """
 
     @classmethod
@@ -29,23 +17,24 @@ class BubbaFilename(IO.ComfyNode):
         pipe, metadata = IO.Custom("BUBBA_PIPE"), IO.Custom("BUBBA_METADATA")
         return IO.Schema(
             node_id="BubbaFilename",
-            display_name="Bubba Filename Builder",
+            display_name="Bubba Filename",
             category="Bubba Nodes/Workflow",
-            description="Combines a character name and scene name into a relative save prefix.",
+            description="Sets the save prefix (file name, optionally with folders) on the metadata and pipe.",
             inputs=[
                 pipe.Input("pipe", optional=True),
                 metadata.Input("metadata", optional=True),
-                IO.String.Input("character_name", default="Character", tooltip="Output folder name."),
-                IO.String.Input("scene_name", default="Scene", tooltip="Output file name."),
+                IO.String.Input(
+                    "name",
+                    default=DEFAULT_SAVE_PREFIX,
+                    tooltip="File name for saved images. Slashes add folders, which Bubba Save Image only uses with folder_layout = save_prefix.",
+                ),
             ],
             outputs=[pipe.Output("pipe"), metadata.Output("metadata"), IO.String.Output("save_prefix")],
         )
 
     @classmethod
-    def execute(cls, character_name, scene_name, pipe=None, metadata=None):
+    def execute(cls, name, pipe=None, metadata=None):
         source_pipe = BubbaPipe.coerce(pipe)
-        folder = _sanitize_folder_path(character_name, "Character")
-        filename = sanitize_path_component(scene_name, "Scene")
-        save_prefix = f"{folder}/{filename}"
+        save_prefix = sanitize_relative_save_prefix(name)
         updated_metadata = BubbaMetadata.coerce(metadata if metadata is not None else source_pipe.metadata).updated(save_prefix=save_prefix)
         return IO.NodeOutput(source_pipe.updated(metadata=updated_metadata), updated_metadata, save_prefix)

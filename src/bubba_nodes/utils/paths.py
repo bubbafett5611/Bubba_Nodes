@@ -27,11 +27,14 @@ def sanitize_path_component(value: str, fallback: str) -> str:
     return text
 
 
-def sanitize_relative_save_prefix(value: str, fallback: str = "Character/Scene") -> str:
+DEFAULT_SAVE_PREFIX = "ComfyUI"
+
+
+def sanitize_relative_save_prefix(value: str, fallback: str = DEFAULT_SAVE_PREFIX) -> str:
     """Sanitize a relative folder/name prefix before passing it to ComfyUI saving.
 
     Bubba save prefixes are intentionally relative values such as
-    ``Character/Scene``. Absolute paths, drive-qualified paths, UNC paths, and
+    ``folder/name``. Absolute paths, drive-qualified paths, UNC paths, and
     parent traversal are collapsed into safe relative components.
     """
     raw = str(value or "").replace("\\", "/").strip()

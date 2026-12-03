@@ -97,7 +97,7 @@ It registers 61 nodes:
 - Bubba Seed Control
 - Bubba Sampler Controls
 - Bubba Sampler Preset
-- Bubba Filename Builder
+- Bubba Filename
 - Bubba Empty Latent (Preset Sizes)
 - Bubba Checkpoint Loader
 - Bubba Combo Loader
@@ -155,7 +155,7 @@ It registers 61 nodes:
 
 ## Features
 
-- Build clean relative file paths from character and scene names.
+- Set a clean relative save prefix (file name, optional folders) on the metadata and pipe.
 - Build and unpack `BUBBA_PIPE` objects for advanced graph wiring.
 - Generate empty latents from preset dimensions with optional orientation swap, and store them in the pipe.
 - Carry generation state through a `BUBBA_PIPE` object for cleaner graphs.

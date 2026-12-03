@@ -68,7 +68,7 @@ class BubbaMetadata(BaseModel):
                     "cfg": 7.5,
                     "sampler_name": "euler",
                     "scheduler": "karras",
-                    "save_prefix": "Character/Scene",
+                    "save_prefix": "2026-01/01/ComfyUI",
                 }
             ]
         },

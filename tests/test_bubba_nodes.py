@@ -68,42 +68,43 @@ class _DummyClip:
 
 
 class TestBubbaFilename:
-    def test_basic_path(self):
+    def test_name_becomes_save_prefix(self):
         node = BubbaFilename()
-        _, _, result = node.execute("My Character", "Battle Scene")
-        assert result == "My_Character/Battle_Scene"
-
-    def test_character_name_slashes_create_subfolders(self):
-        node = BubbaFilename()
-        _, metadata, result = node.execute("CompareModels/Combined", "Battle Scene")
-        assert result == "CompareModels/Combined/Battle_Scene"
+        _, metadata, result = node.execute("Battle Scene")
+        assert result == "Battle_Scene"
         assert metadata.save_prefix == result
+
+    def test_slashes_create_subfolders(self):
+        node = BubbaFilename()
+        _, _, result = node.execute("CompareModels/Combined")
+        assert result == "CompareModels/Combined"
 
     def test_invalid_chars_stripped(self):
         node = BubbaFilename()
-        _, _, result = node.execute("Hero<>:", "Scene?*")
-        assert result == "Hero/Scene"
+        _, _, result = node.execute("Hero<>:?*")
+        assert result == "Hero"
 
-    def test_empty_character_falls_back(self):
+    def test_empty_name_falls_back(self):
         node = BubbaFilename()
-        _, _, result = node.execute("", "Scene")
-        assert result == "Character/Scene"
+        _, _, result = node.execute("")
+        assert result == "ComfyUI"
 
-    def test_empty_scene_falls_back(self):
-        node = BubbaFilename()
-        _, _, result = node.execute("Hero", "")
-        assert result == "Hero/Scene"
-
-    def test_only_invalid_chars_falls_back(self):
-        node = BubbaFilename()
-        _, _, result = node.execute("<>:/\\", "?*|")
-        assert result == "Character/Scene"
+    def test_name_is_the_only_widget_input(self):
+        # Old workflows stored two widget values here; the first maps onto `name`.
+        inputs = BubbaFilename.GET_SCHEMA().inputs
+        assert tuple(item.id for item in inputs) == ("pipe", "metadata", "name")
 
     def test_metadata(self):
         assert tuple(item.io_type for item in BubbaFilename.GET_SCHEMA().outputs) == ("BUBBA_PIPE", "BUBBA_METADATA", "STRING")
         assert tuple(item.id for item in BubbaFilename.GET_SCHEMA().outputs) == ("pipe", "metadata", "save_prefix")
         assert BubbaFilename.GET_SCHEMA().node_id == "BubbaFilename"
         assert BubbaFilename.GET_SCHEMA().category == "Bubba Nodes/Workflow"
+
+
+class TestLegacySavePrefixMetadata:
+    def test_old_folder_style_prefixes_still_load(self):
+        assert BubbaMetadata.from_json('{"save_prefix": "Hero/Beach"}').save_prefix == "Hero/Beach"
+        assert BubbaMetadata.coerce({"filepath": "Hero/Beach"}).save_prefix == "Hero/Beach"
 
 
 class TestPathUtilities:
@@ -114,7 +115,7 @@ class TestPathUtilities:
         assert sanitize_relative_save_prefix("../CON/C:/bad*name/Scene.") == "_CON/C/badname/Scene"
 
     def test_sanitize_relative_save_prefix_handles_empty_input(self):
-        assert sanitize_relative_save_prefix("") == "Character/Scene"
+        assert sanitize_relative_save_prefix("") == "ComfyUI"
 
 
 class TestBubbaEmptyLatentBySize:
@@ -939,7 +940,7 @@ class TestBubbaMetadataDebug:
             positive_prompt="hero",
             negative_prompt="blurry",
             seed=9,
-            save_prefix="Character/Scene",
+            save_prefix="2026-01/01/ComfyUI",
         )
         result = node.execute(metadata=metadata)
         (metadata_text,) = result.result
@@ -999,7 +1000,7 @@ class TestBubbaMetadataModel:
             positive_prompt="hero",
             negative_prompt="blurry",
             seed=7,
-            save_prefix="Character/Scene",
+            save_prefix="2026-01/01/ComfyUI",
         )
         payload = json.loads(metadata.to_json())
 
@@ -1013,7 +1014,7 @@ class TestBubbaMetadataModel:
         assert payload["positive_prompt"] == "hero"
         assert payload["negative_prompt"] == "blurry"
         assert payload["seed"] == 7
-        assert payload["save_prefix"] == "Character/Scene"
+        assert payload["save_prefix"] == "2026-01/01/ComfyUI"
         assert "sampler_info" not in payload
         assert "prompt_sections" not in payload
 

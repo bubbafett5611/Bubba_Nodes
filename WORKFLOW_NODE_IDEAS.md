@@ -570,17 +570,15 @@ Build richer image and checkpoint paths from workflow context without repeatedly
 1. `pipe` (optional)
 2. `metadata` (optional)
 3. template
-4. character
-5. scene
-6. custom label
-7. date/time mode
-8. missing-value behavior
-9. add numeric collision suffix
+4. custom label
+5. date/time mode
+6. missing-value behavior
+7. add numeric collision suffix
 
 Example:
 
 ```text
-{character}/{scene}/{model}_{seed}_{date}
+{date}/{model}_{seed}_{label}
 ```
 
 Merge-focused example:
@@ -601,8 +599,6 @@ Initial fields should include:
 - `{scheduler}`
 - `{denoise}`
 - `{loras}`
-- `{character}`
-- `{scene}`
 - `{label}`
 - `{date}`
 - `{time}`

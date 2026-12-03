@@ -11,7 +11,7 @@ from ..models.pipe import resolve_pipe_value
 from ..utils.checkpointing import checkpoint_display_name, checkpoint_short_hash
 from ..utils.content_rating import RATING_MODES, rate_images
 from ..utils.image_ops import tensor_sample_to_pil
-from ..utils.paths import sanitize_relative_save_prefix
+from ..utils.paths import DEFAULT_SAVE_PREFIX, sanitize_relative_save_prefix
 
 _DEFAULT_METADATA_DICT = BubbaMetadata().to_dict()
 _METADATA_FIELDS_IGNORED_FOR_EMPTY_WARNING = {"save_prefix"}
@@ -290,7 +290,7 @@ class BubbaSaveImage(IO.ComfyNode):
         input_metadata = BubbaMetadata.coerce(metadata if metadata is not None else source_pipe.metadata)
         metadata_warnings = cls._metadata_input_warnings(metadata is not None, input_metadata)
         normalized_metadata = input_metadata
-        raw_save_prefix = (save_prefix or "").strip() or normalized_metadata.save_prefix or "Character/Scene"
+        raw_save_prefix = (save_prefix or "").strip() or normalized_metadata.save_prefix or DEFAULT_SAVE_PREFIX
         resolved_save_prefix = sanitize_relative_save_prefix(raw_save_prefix)
         normalized_metadata = normalized_metadata.updated(save_prefix=resolved_save_prefix)
         updated_pipe = source_pipe.updated(image=resolved_images, metadata=normalized_metadata)

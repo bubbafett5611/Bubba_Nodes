@@ -4,7 +4,7 @@ Bubba Nodes provides ComfyUI nodes for prompt building, prompt inspection, model
 
 ## Node Index
 
-- Bubba Filename Builder
+- Bubba Filename
 - Bubba Pipe In
 - Bubba Pipe Out
 - Bubba Empty Latent (Preset Sizes)
@@ -48,15 +48,21 @@ Bubba Nodes provides ComfyUI nodes for prompt building, prompt inspection, model
 - Bubba XY Sweep
 - Bubba Metadata Edit
 
-## Bubba Filename Builder
+## Bubba Filename
 
-Builds a sanitized relative path from character and scene names.
+Sets a sanitized relative save prefix on the metadata and pipe.
+
+### Inputs
+
+| Input | Type | Description |
+|-------|------|-------------|
+| name | STRING | File name for saved images. Slashes add folders, which Bubba Save Image only uses with `folder_layout = save_prefix`. |
 
 ### Outputs
 
 | Output | Type | Description |
 |--------|------|-------------|
-| save_prefix | STRING | Relative save prefix like `Character/Scene`. Legacy `filepath` metadata is still accepted. |
+| save_prefix | STRING | Relative save prefix like `ComfyUI`. Legacy `filepath` metadata is still accepted. |
 
 ## Bubba Empty Latent (Preset Sizes)
 
@@ -513,7 +519,7 @@ Saves images via ComfyUI UI helpers and embeds metadata into PNG text when metad
 ### Notes
 
 - Uses `metadata.save_prefix` when `save_prefix` input is blank.
-- Falls back to `Character/Scene` when no save prefix is provided.
+- Falls back to `ComfyUI` when no save prefix is provided.
 - Supports `preview_only` mode.
 - Embeds Bubba metadata JSON under PNG text key `bubba_metadata`.
 - Embeds ComfyUI prompt/workflow metadata when `save_workflow_metadata` is enabled.
