@@ -19,7 +19,6 @@ _NODE_SPECS = (
     NodeSpec("seed_control", "BubbaSeedControl"),
     NodeSpec("sampler_controls", "BubbaSamplerControls"),
     NodeSpec("sampler_preset", "BubbaSamplerPreset"),
-    NodeSpec("filename", "BubbaFilename"),
     NodeSpec("empty_latent_by_size", "BubbaEmptyLatentBySize"),
     NodeSpec("checkpoint_loader", "BubbaCheckpointLoader"),
     NodeSpec("combo_loader", "BubbaComboLoader"),

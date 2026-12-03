@@ -22,7 +22,6 @@ import src.bubba_nodes.nodes.prompt_randomizer as prompt_randomizer_module
 import src.bubba_nodes.server.autocomplete as autocomplete_server
 
 from src.bubba_nodes.nodes import (
-    BubbaFilename,
     BubbaEmptyLatentBySize,
     BubbaLoadImageWithMetadata,
     BubbaCheckpointLoader,
@@ -65,40 +64,6 @@ class _DummyClip:
 
     def encode_from_tokens_scheduled(self, tokens):
         return [[f"COND:{tokens}", {}]]
-
-
-class TestBubbaFilename:
-    def test_name_becomes_save_prefix(self):
-        node = BubbaFilename()
-        _, metadata, result = node.execute("Battle Scene")
-        assert result == "Battle_Scene"
-        assert metadata.save_prefix == result
-
-    def test_slashes_create_subfolders(self):
-        node = BubbaFilename()
-        _, _, result = node.execute("CompareModels/Combined")
-        assert result == "CompareModels/Combined"
-
-    def test_invalid_chars_stripped(self):
-        node = BubbaFilename()
-        _, _, result = node.execute("Hero<>:?*")
-        assert result == "Hero"
-
-    def test_empty_name_falls_back(self):
-        node = BubbaFilename()
-        _, _, result = node.execute("")
-        assert result == "ComfyUI"
-
-    def test_name_is_the_only_widget_input(self):
-        # Old workflows stored two widget values here; the first maps onto `name`.
-        inputs = BubbaFilename.GET_SCHEMA().inputs
-        assert tuple(item.id for item in inputs) == ("pipe", "metadata", "name")
-
-    def test_metadata(self):
-        assert tuple(item.io_type for item in BubbaFilename.GET_SCHEMA().outputs) == ("BUBBA_PIPE", "BUBBA_METADATA", "STRING")
-        assert tuple(item.id for item in BubbaFilename.GET_SCHEMA().outputs) == ("pipe", "metadata", "save_prefix")
-        assert BubbaFilename.GET_SCHEMA().node_id == "BubbaFilename"
-        assert BubbaFilename.GET_SCHEMA().category == "Bubba Nodes/Workflow"
 
 
 class TestLegacySavePrefixMetadata:
@@ -702,6 +667,7 @@ class TestBubbaSaveImage:
         assert tuple(item.id for item in BubbaSaveImage.GET_SCHEMA().outputs) == ("pipe", "metadata", "saved_paths", "info")
         assert inputs["save_workflow_metadata"].default is True
         assert inputs["save_a1111_metadata"].default is False
+        assert not {"content_rating", "nsfw_yolo_boxes", "nsfw_model_dir"} & inputs.keys()
         assert [item.value for item in schema.hidden] == ["PROMPT", "EXTRA_PNGINFO"]
 
     def test_save_images_embeds_comfy_workflow_metadata_when_enabled(self, tmp_path, monkeypatch):
@@ -1750,7 +1716,6 @@ class TestBubbaPromptInspector:
 
 class TestMappings:
     def test_all_nodes_registered(self):
-        assert "BubbaFilename" in NATIVE_NODE_CLASSES
         assert "BubbaEmptyLatentBySize" in NATIVE_NODE_CLASSES
         assert "BubbaLoadImageWithMetadata" in NATIVE_NODE_CLASSES
         assert "BubbaCheckpointLoader" in NATIVE_NODE_CLASSES
@@ -1769,7 +1734,6 @@ class TestMappings:
         assert NATIVE_NODE_CLASSES.keys() == NATIVE_DISPLAY_NAMES.keys()
 
     def test_class_mappings_point_to_classes(self):
-        assert NATIVE_NODE_CLASSES["BubbaFilename"] is BubbaFilename
         assert NATIVE_NODE_CLASSES["BubbaEmptyLatentBySize"] is BubbaEmptyLatentBySize
         assert NATIVE_NODE_CLASSES["BubbaLoadImageWithMetadata"] is BubbaLoadImageWithMetadata
         assert NATIVE_NODE_CLASSES["BubbaCheckpointLoader"] is BubbaCheckpointLoader

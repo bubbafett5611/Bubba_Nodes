@@ -10,8 +10,6 @@ from ..compat.paths import get_full_path_or_raise, get_output_directory, get_tem
 from ..models import BubbaMetadata, BubbaPipe
 from ..models.pipe import resolve_pipe_value
 from ..utils.checkpointing import checkpoint_display_name, checkpoint_short_hash
-from ..utils.content_rating import RATING_MODES, rate_images
-from ..utils.image_ops import tensor_sample_to_pil
 from ..utils.paths import DEFAULT_SAVE_PREFIX, sanitize_relative_save_prefix
 
 FOLDER_LAYOUTS = ["date", "save_prefix"]
@@ -36,11 +34,7 @@ class BubbaSaveImage(IO.ComfyNode):
             node_id="BubbaSaveImage",
             display_name="Bubba Save Image",
             category="Bubba Nodes/Image/Save",
-            description=(
-                "Saves images with workflow, A1111, and Bubba PNG metadata options. content_rating runs the NudeNet + WD "
-                "tagger ensemble per image (YOLO breast/nipple boxes only locate) and stores the rating and regions in "
-                "Bubba metadata for Bubba Media Viewer."
-            ),
+            description="Saves images with workflow, A1111, and Bubba PNG metadata options.",
             inputs=[
                 pipe.Input("pipe", optional=True),
                 IO.Image.Input("image", optional=True),
@@ -52,26 +46,10 @@ class BubbaSaveImage(IO.ComfyNode):
                     options=["8-bit", "16-bit", "16-bit float", "32-bit float", "8-bit YUV420", "10-bit YUV420"],
                     default="8-bit",
                 ),
-                IO.Combo.Input(
-                    "content_rating",
-                    options=RATING_MODES,
-                    default="strict",
-                    tooltip="Rate each saved image for NSFW content (off skips the models). Strict = nudity only.",
-                ),
                 IO.Boolean.Input("preview_only", default=False),
                 IO.Boolean.Input("save_workflow_metadata", default=True),
                 IO.Boolean.Input("save_a1111_metadata", default=False),
-                IO.Boolean.Input(
-                    "nsfw_yolo_boxes",
-                    default=True,
-                    tooltip="Add breastboxAdetailer / nipples YOLO boxes as blur locations (they never decide the rating).",
-                ),
                 IO.Combo.Input("color_space", options=["sRGB", "linear", "HDR", "HDR PQ"], default="sRGB"),
-                IO.String.Input(
-                    "nsfw_model_dir",
-                    default="",
-                    tooltip="Folder with 640m.onnx and wd-vit-tagger-v3.onnx. Empty = %APPDATA%/Bubba Media Viewer/models/nsfw (shared with the viewer).",
-                ),
                 # Appended last: saved workflows store widget values by position.
                 IO.Combo.Input(
                     "folder_layout",
@@ -284,9 +262,6 @@ class BubbaSaveImage(IO.ComfyNode):
         file_format="png",
         bit_depth="8-bit",
         color_space="sRGB",
-        content_rating="off",
-        nsfw_yolo_boxes=True,
-        nsfw_model_dir="",
         folder_layout="date",
     ):
         source_pipe = BubbaPipe.coerce(pipe)
@@ -387,16 +362,6 @@ class BubbaSaveImage(IO.ComfyNode):
             # Each XY sweep cell records its grid position so viewers can rebuild the labelled grid.
             for index, fields in enumerate(per_image):
                 fields["sweep_index"] = index
-        if file_format == "png" and content_rating != "off":
-            ratings, rating_warnings = rate_images(
-                [tensor_sample_to_pil(sample) for sample in resolved_images],
-                content_rating,
-                nsfw_model_dir,
-                bool(nsfw_yolo_boxes),
-            )
-            metadata_warnings = metadata_warnings + rating_warnings
-            for fields, rating in zip(per_image, ratings or []):
-                fields.update(rating)
 
         if any(per_image):
             result = {}

@@ -319,41 +319,6 @@
       }
     ]
   },
-  "BubbaFilename": {
-    "display_name": "Bubba Filename",
-    "category": "Bubba Nodes/Workflow",
-    "inputs": [
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE",
-        "optional": true
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA",
-        "optional": true
-      },
-      {
-        "name": "name",
-        "type": "STRING",
-        "optional": false
-      }
-    ],
-    "outputs": [
-      {
-        "name": "pipe",
-        "type": "BUBBA_PIPE"
-      },
-      {
-        "name": "metadata",
-        "type": "BUBBA_METADATA"
-      },
-      {
-        "name": "save_prefix",
-        "type": "STRING"
-      }
-    ]
-  },
   "BubbaEmptyLatentBySize": {
     "display_name": "Bubba Empty Latent (Preset Sizes)",
     "category": "Bubba Nodes/Generation",
@@ -3788,11 +3753,6 @@
         "optional": false
       },
       {
-        "name": "content_rating",
-        "type": "COMBO",
-        "optional": false
-      },
-      {
         "name": "preview_only",
         "type": "BOOLEAN",
         "optional": false
@@ -3808,18 +3768,8 @@
         "optional": false
       },
       {
-        "name": "nsfw_yolo_boxes",
-        "type": "BOOLEAN",
-        "optional": false
-      },
-      {
         "name": "color_space",
         "type": "COMBO",
-        "optional": false
-      },
-      {
-        "name": "nsfw_model_dir",
-        "type": "STRING",
         "optional": false
       },
       {

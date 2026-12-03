@@ -48,13 +48,6 @@ class BubbaMetadata(BaseModel):
     sweep_y_labels: list[str] = Field(default_factory=list, description="Row labels; empty for a single-row sweep")
     sweep_index: int = Field(default=-1, ge=-1, description="Row-major cell index; -1 for the labelled sheet")
 
-    # Content rating - set by BubbaContentRating at save time
-    content_rating: str = Field(default="", description="'' (not analysed), 'sfw', 'questionable' or 'nsfw'")
-    nsfw_score: float = Field(default=0.0, ge=0.0, le=1.0, description="Strongest NSFW evidence, 0-1")
-    nsfw_regions: list[dict[str, Any]] = Field(
-        default_factory=list, description="Detected regions: {label, score, box: [x1, y1, x2, y2] normalised 0-1, source}"
-    )
-
     model_config = {
         "str_strip_whitespace": True,
         "extra": "ignore",
@@ -124,43 +117,6 @@ class BubbaMetadata(BaseModel):
     @classmethod
     def coerce_labels(cls, v: Any) -> list[str]:
         return [str(item) for item in v] if isinstance(v, list) else []
-
-    @field_validator("content_rating", mode="before")
-    @classmethod
-    def coerce_content_rating(cls, v: Any) -> str:
-        value = str(v or "").strip().lower()
-        return value if value in {"sfw", "questionable", "nsfw"} else ""
-
-    @field_validator("nsfw_score", mode="before")
-    @classmethod
-    def coerce_score(cls, v: Any) -> float:
-        try:
-            return min(1.0, max(0.0, float(v)))
-        except (ValueError, TypeError):
-            return 0.0
-
-    @field_validator("nsfw_regions", mode="before")
-    @classmethod
-    def coerce_regions(cls, v: Any) -> list[dict[str, Any]]:
-        regions = []
-        for item in v if isinstance(v, list) else []:
-            if not isinstance(item, Mapping):
-                continue
-            try:
-                box = [min(1.0, max(0.0, float(x))) for x in item.get("box", [])][:4]
-                score = min(1.0, max(0.0, float(item.get("score", 0))))
-            except (TypeError, ValueError):
-                continue
-            if len(box) == 4:
-                regions.append(
-                    {
-                        "label": str(item.get("label", "")),
-                        "score": round(score, 4),
-                        "box": [round(x, 4) for x in box],
-                        "source": str(item.get("source", "")),
-                    }
-                )
-        return regions
 
     @field_validator("loras", mode="before")
     @classmethod
