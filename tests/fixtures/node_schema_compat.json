@@ -3821,6 +3821,11 @@
         "name": "nsfw_model_dir",
         "type": "STRING",
         "optional": false
+      },
+      {
+        "name": "folder_layout",
+        "type": "COMBO",
+        "optional": false
       }
     ],
     "outputs": [

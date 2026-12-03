@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 import torch
@@ -13,7 +14,17 @@ from ..utils.content_rating import RATING_MODES, rate_images
 from ..utils.image_ops import tensor_sample_to_pil
 from ..utils.paths import DEFAULT_SAVE_PREFIX, sanitize_relative_save_prefix
 
+FOLDER_LAYOUTS = ["date", "save_prefix"]
 _DEFAULT_METADATA_DICT = BubbaMetadata().to_dict()
+
+
+def dated_save_prefix(save_prefix: str, now: datetime | None = None) -> str:
+    """Return YYYY-MM/DD/<last component of save_prefix>."""
+    moment = now or datetime.now()
+    name = save_prefix.rsplit("/", 1)[-1]
+    return f"{moment:%Y-%m}/{moment:%d}/{name}"
+
+
 _METADATA_FIELDS_IGNORED_FOR_EMPTY_WARNING = {"save_prefix"}
 
 
@@ -60,6 +71,16 @@ class BubbaSaveImage(IO.ComfyNode):
                     "nsfw_model_dir",
                     default="",
                     tooltip="Folder with 640m.onnx and wd-vit-tagger-v3.onnx. Empty = %APPDATA%/Bubba Media Viewer/models/nsfw (shared with the viewer).",
+                ),
+                # Appended last: saved workflows store widget values by position.
+                IO.Combo.Input(
+                    "folder_layout",
+                    options=FOLDER_LAYOUTS,
+                    default="date",
+                    tooltip=(
+                        "date = save to YYYY-MM/DD/<name>, using only the last part of save_prefix as the file name. "
+                        "save_prefix = use save_prefix's folders as typed."
+                    ),
                 ),
             ],
             outputs=[pipe.Output("pipe"), metadata.Output("metadata"), IO.String.Output("saved_paths"), IO.String.Output("info")],
@@ -266,6 +287,7 @@ class BubbaSaveImage(IO.ComfyNode):
         content_rating="off",
         nsfw_yolo_boxes=True,
         nsfw_model_dir="",
+        folder_layout="date",
     ):
         source_pipe = BubbaPipe.coerce(pipe)
         resolved_images = resolve_pipe_value(image, source_pipe.image, "image")
@@ -292,6 +314,8 @@ class BubbaSaveImage(IO.ComfyNode):
         normalized_metadata = input_metadata
         raw_save_prefix = (save_prefix or "").strip() or normalized_metadata.save_prefix or DEFAULT_SAVE_PREFIX
         resolved_save_prefix = sanitize_relative_save_prefix(raw_save_prefix)
+        if folder_layout == "date" and not preview_only:
+            resolved_save_prefix = dated_save_prefix(resolved_save_prefix)
         normalized_metadata = normalized_metadata.updated(save_prefix=resolved_save_prefix)
         updated_pipe = source_pipe.updated(image=resolved_images, metadata=normalized_metadata)
         has_metadata = not cls._is_default_metadata(normalized_metadata)
